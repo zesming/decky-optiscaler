@@ -777,11 +777,14 @@ class OptiScalerService:
     def _validate_restore_metadata(metadata):
         return restorepoint.validate_metadata(metadata)
 
-    async def create_restore_point(self, target_dir, game_path=None, launch_options=None):
+    async def create_restore_point(self, target_dir, game_path=None, launch_options=None,
+                                   applied_launch=None):
         try:
             async with self._target_lock(target_dir):
                 metadata = {"game_path": game_path, "launch_options": launch_options,
                             "game_settings": self.settings.snapshot_game(game_path) if game_path else None}
+                if applied_launch is not None:
+                    metadata["applied_launch"] = applied_launch
                 self._validate_restore_metadata(metadata)
                 result = await self._run(restorepoint.create, target_dir, metadata)
                 if result.get("available"):
@@ -839,6 +842,7 @@ class OptiScalerService:
                             self.settings.set_rollback_launch_pending(effective_game, before_pending)
                         raise
                     return {"ok": True, **restored, "launch_options": metadata.get("launch_options"),
+                            "applied_launch": metadata.get("applied_launch"),
                             "launch_pending": bool(effective_game),
                             "restart_required": True}
                 return await self._run(work)
@@ -857,14 +861,16 @@ class OptiScalerService:
             return {"ok": False, "error": str(exc)}
 
     # -- install ---------------------------------------------------------
-    async def upgrade_runtime(self, target_dir, game_path, launch_options=None, name=None):
+    async def upgrade_runtime(self, target_dir, game_path, launch_options=None, name=None,
+                              applied_launch=None):
         return await self.install(target_dir, game_path=game_path,
-                                  launch_options=launch_options, upgrade_only=True, upgrade_name=name)
+                                  launch_options=launch_options, upgrade_only=True, upgrade_name=name,
+                                  applied_launch=applied_launch)
 
     async def install(self, target_dir, filename=DEFAULT_PROXY, preserve_ini=True,
                       optipatcher=False, reframework_plan=None, config_changes=None, game_path=None,
                       launch_options=None, auto_mode=False, framegen_changes=None,
-                      upgrade_only=False, upgrade_name=None):
+                      upgrade_only=False, upgrade_name=None, applied_launch=None):
         """Install OptiScaler, and REFramework first when the plan calls for it.
 
         A failed REFramework download does not fail the install. The two are
@@ -947,10 +953,13 @@ class OptiScalerService:
                         proxy = installer._safe_path(target_dir, selected_filename)
                         if not expected or not proxy.is_file() or installer._sha256_file(proxy) != expected:
                             raise ValueError("The installed runtime is not a recognized upgrade source. Use Manual setup to review it.")
-                        point = restorepoint.create(target_dir, {
+                        restore_metadata = {
                             "game_path": game_path, "game_settings": before,
                             "launch_options": launch_options,
-                        })
+                        }
+                        if applied_launch is not None:
+                            restore_metadata["applied_launch"] = applied_launch
+                        point = restorepoint.create(target_dir, restore_metadata)
                         if not point.get("available") or point.get("metadata", {}).get("game_path") != game_path:
                             raise ValueError("A matching restore point is required before upgrading.")
                     try:

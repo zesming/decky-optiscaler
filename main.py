@@ -127,8 +127,11 @@ class Plugin:
         return await self.service.apply_auto_settings(target_dir, game_path, name, extra_names)
 
     async def create_restore_point(self, target_dir: str, game_path: str = None,
-                                   launch_options: str = None) -> dict:
-        return await self.service.create_restore_point(target_dir, game_path, launch_options)
+                                   launch_options: str = None,
+                                   applied_launch: dict = None) -> dict:
+        return await self.service.create_restore_point(
+            target_dir, game_path, launch_options, applied_launch
+        )
 
     async def rollback_install(self, target_dir: str, game_path: str = None) -> dict:
         return await self.service.rollback_install(target_dir, game_path)
@@ -146,8 +149,11 @@ class Plugin:
                                           auto_mode=auto_mode)
 
     async def upgrade_runtime(self, target_dir: str, game_path: str,
-                              launch_options: str = None, name: str = None) -> dict:
-        return await self.service.upgrade_runtime(target_dir, game_path, launch_options, name)
+                              launch_options: str = None, name: str = None,
+                              applied_launch: dict = None) -> dict:
+        return await self.service.upgrade_runtime(
+            target_dir, game_path, launch_options, name, applied_launch
+        )
 
     async def install_reframework(self, target_dir: str, game_path: str = None,
                                   name: str = None, extra_names: list = None) -> dict:

@@ -217,6 +217,16 @@ def validate_metadata(metadata):
         raise ValueError("Restore point experiment preference is invalid.")
     if metadata["launch_options"] is not None and not isinstance(metadata["launch_options"], str):
         raise ValueError("Restore point launch options are invalid.")
+    if "applied_launch" in metadata and metadata["applied_launch"] is not None:
+        applied = metadata["applied_launch"]
+        if not isinstance(applied, dict):
+            raise ValueError("Restore point applied_launch metadata must be an object or null.")
+        if set(applied.keys()) != {"flags", "extraOverrides"}:
+            raise ValueError("Restore point applied_launch metadata must contain only flags and extraOverrides.")
+        for field in ("flags", "extraOverrides"):
+            entries = applied[field]
+            if not isinstance(entries, list) or not all(isinstance(item, str) for item in entries):
+                raise ValueError(f"Restore point applied_launch {field} must be a list of strings.")
     return metadata
 
 

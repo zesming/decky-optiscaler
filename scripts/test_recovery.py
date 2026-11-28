@@ -2285,6 +2285,100 @@ with installer.target_transaction(sys.argv[2],include_known=False):
         self.assertTrue(configured['ok'], configured)
         self.assertEqual(written, frame_changes)
 
+    def test_restore_point_persists_and_returns_applied_launch_metadata(self):
+        cases = (
+            ('non_empty', {'flags': ['-dx11'], 'extraOverrides': []}),
+            ('with_overrides', {'flags': ['-dx11', '-nolauncher'], 'extraOverrides': ['nvngx']}),
+            ('empty_record', {'flags': [], 'extraOverrides': []}),
+        )
+        for label, applied_launch in cases:
+            with self.subTest(label=label):
+                target = self.root / f'applied-launch-{label}'
+                target.mkdir()
+                (target / 'dxgi.dll').write_bytes(b'original proxy')
+                installer.install(target, self.source)
+                game_path = f'/games/{label}'
+                point = asyncio.run(self.service.create_restore_point(
+                    str(target), game_path, 'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx11',
+                    applied_launch=applied_launch,
+                ))
+                self.assertTrue(point['ok'], point)
+                info = restorepoint.info(target)
+                self.assertTrue(info['available'])
+                self.assertIn('applied_launch', info['metadata'])
+                self.assertEqual(info['metadata']['applied_launch'], applied_launch)
+                rolled = asyncio.run(self.service.rollback_install(str(target), game_path))
+                self.assertTrue(rolled['ok'], rolled)
+                self.assertEqual(rolled['applied_launch'], applied_launch)
+                self.assertIsNotNone(rolled['applied_launch'])
+
+    def test_upgrade_runtime_persists_applied_launch_in_restore_point(self):
+        self.prepare_auto_upgrade()
+        applied_launch = {'flags': ['-dx11'], 'extraOverrides': ['nvngx']}
+        result = asyncio.run(self.service.upgrade_runtime(
+            str(self.game), str(self.game), 'wrapper %command% -dx11',
+            applied_launch=applied_launch,
+        ))
+        self.assertTrue(result['ok'], result)
+        self.assertTrue(result['upgraded'])
+        info = restorepoint.info(self.game)
+        self.assertEqual(info['metadata']['applied_launch'], applied_launch)
+        rolled = asyncio.run(self.service.rollback_install(str(self.game), str(self.game)))
+        self.assertTrue(rolled['ok'], rolled)
+        self.assertEqual(rolled['applied_launch'], applied_launch)
+
+    def test_legacy_restore_point_without_applied_launch_validates_and_rolls_back(self):
+        self.install()
+        game_path = '/games/legacy-applied-launch'
+        legacy_meta = {
+            'game_path': game_path,
+            'game_settings': {'target': None, 'auto': False},
+            'launch_options': 'LSFG=1 %command%',
+        }
+        self.assertEqual(restorepoint.validate_metadata(legacy_meta), legacy_meta)
+        with_none = {**legacy_meta, 'applied_launch': None}
+        self.assertEqual(restorepoint.validate_metadata(with_none), with_none)
+        point = restorepoint.create(self.game, legacy_meta)
+        self.assertTrue(point['available'])
+        self.assertNotIn('applied_launch', restorepoint.info(self.game)['metadata'])
+        rolled = asyncio.run(self.service.rollback_install(str(self.game), game_path))
+        self.assertTrue(rolled['ok'], rolled)
+        self.assertIsNone(rolled['applied_launch'])
+
+    def test_restore_point_rejects_malformed_applied_launch(self):
+        self.install()
+        game_path = '/games/invalid-applied-launch'
+        base = {
+            'game_path': game_path,
+            'game_settings': {'target': None, 'auto': False},
+            'launch_options': '',
+        }
+        malformed_cases = (
+            ('string', '-dx11'),
+            ('list', ['-dx11']),
+            ('int', 123),
+            ('bool', True),
+            ('empty_dict', {}),
+            ('missing_extra_overrides', {'flags': []}),
+            ('missing_flags', {'extraOverrides': []}),
+            ('extra_key', {'flags': [], 'extraOverrides': [], 'extra': []}),
+            ('flags_not_list', {'flags': '-dx11', 'extraOverrides': []}),
+            ('overrides_not_list', {'flags': [], 'extraOverrides': 'nvngx'}),
+            ('flags_none', {'flags': None, 'extraOverrides': []}),
+            ('flag_non_string', {'flags': [123], 'extraOverrides': []}),
+            ('flag_none_item', {'flags': [None], 'extraOverrides': []}),
+            ('override_non_string', {'flags': [], 'extraOverrides': [True]}),
+        )
+        for label, bad in malformed_cases:
+            with self.subTest(label=label):
+                with self.assertRaises(ValueError):
+                    restorepoint.validate_metadata({**base, 'applied_launch': bad})
+                result = asyncio.run(self.service.create_restore_point(
+                    str(self.game), game_path, '', applied_launch=bad,
+                ))
+                self.assertFalse(result['ok'], result)
+                self.assertFalse(restorepoint.info(self.game)['available'])
+
 
 class PayloadCompletionTests(unittest.TestCase):
     def test_committed_cache_rejects_extra_nested_files_and_null_inventory(self):
