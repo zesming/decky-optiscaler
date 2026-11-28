@@ -14,10 +14,14 @@ import { Notice } from "./Common";
  */
 export function OptipatcherPanel({
   targetDir,
+  running = false,
+  readOnly = false,
   onBeforeMutation,
   onChanged,
 }: {
   targetDir: string;
+  running?: boolean;
+  readOnly?: boolean;
   onBeforeMutation?: () => Promise<void> | void;
   onChanged?: () => Promise<void> | void;
 }) {
@@ -27,7 +31,9 @@ export function OptipatcherPanel({
 
   const refresh = useCallback(async () => {
     try {
-      setStatus(await getOptipatcherStatus(targetDir));
+      const next = await getOptipatcherStatus(targetDir);
+      setStatus(next);
+      setError(null);
     } catch (exc) {
       setError(String(exc));
     }
@@ -37,9 +43,21 @@ export function OptipatcherPanel({
     void refresh();
   }, [refresh]);
 
-  if (!status) return null;
+  if (!status) {
+    if (!error) return null;
+    return (
+      <PanelSection title="OptiPatcher">
+        <PanelSectionRow>
+          <Notice tone="error" title="Could not check OptiPatcher">
+            {error}
+          </Notice>
+        </PanelSectionRow>
+      </PanelSection>
+    );
+  }
 
   const toggle = async (enabled: boolean) => {
+    if (running || readOnly) return;
     setBusy(true);
     setError(null);
     try {
@@ -55,18 +73,22 @@ export function OptipatcherPanel({
     }
   };
 
+  const description = !status.available
+    ? "This build of the plugin does not bundle OptiPatcher."
+    : running
+      ? "Close the game first."
+      : readOnly
+        ? "Upgrade the OptiScaler runtime in Setup first."
+        : "Exposes a supported game's DLSS and DLSS-FG inputs without GPU spoofing.";
+
   return (
     <PanelSection title="OptiPatcher">
       <PanelSectionRow>
         <ToggleField
           label="Install OptiPatcher"
-          description={
-            status.available
-              ? "Exposes a supported game's DLSS and DLSS-FG inputs without GPU spoofing."
-              : "This build of the plugin does not bundle OptiPatcher."
-          }
+          description={description}
           checked={status.installed}
-          disabled={busy || !status.available}
+          disabled={busy || !status.available || running || readOnly}
           bottomSeparator="standard"
           onChange={(checked) => void toggle(checked)}
         />
