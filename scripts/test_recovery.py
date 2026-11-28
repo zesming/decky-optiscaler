@@ -21,6 +21,16 @@ from optiscaler.inifile import IniFile
 from optiscaler.service import OptiScalerService
 
 
+def _tempdir_is_case_sensitive():
+    with tempfile.TemporaryDirectory(prefix='decky-case-probe-') as tmp:
+        root = Path(tmp)
+        (root / 'CaseProbe.tmp').write_bytes(b'1')
+        return not (root / 'caseprobe.tmp').exists()
+
+
+CASE_SENSITIVE_FS = _tempdir_is_case_sensitive()
+
+
 def tree(path):
     return {str(p.relative_to(path)): p.read_bytes() for p in path.rglob('*')
             if p.is_file() and restorepoint.RESTORE_DIR not in p.parts}
@@ -200,7 +210,7 @@ class RecoveryTests(unittest.TestCase):
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from optiscaler import constants, installer, payload
-root = Path(sys.argv[2]); source = Path(sys.argv[3]); target = Path(sys.argv[4])
+root = Path(sys.argv[2]); source = Path(sys.argv[3]); target = Path(sys.argv[4]).resolve()
 runtime = json.loads(Path(sys.argv[5]).read_text())['files']
 payload._PINNED_FILES = {
  name: {'bytes': (source / name).stat().st_size,
@@ -211,7 +221,7 @@ constants.RUNTIME_DLL_SHA256 = hashlib.sha256((source / 'OptiScaler.dll').read_b
 original = installer.atomic_copy
 def stop_after_dinput8(src, dst, *args, **kwargs):
  result = original(src, dst, *args, **kwargs)
- if Path(dst) == target / constants.REFRAMEWORK_DLL:
+ if Path(dst).resolve() == target / constants.REFRAMEWORK_DLL:
   os._exit(86)
  return result
 installer.atomic_copy = stop_after_dinput8
@@ -243,11 +253,11 @@ installer.install(target, source, reframework_files=[source / constants.REFRAMEW
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from optiscaler import installer
-target = Path(sys.argv[2])
+target = Path(sys.argv[2]).resolve()
 original = installer.atomic_copy
 def stop_after_returning_legacy_file(src, dst, *args, **kwargs):
  result = original(src, dst, *args, **kwargs)
- if Path(dst) == target / 'Licenses' / 'game.txt':
+ if Path(dst).resolve() == target / 'Licenses' / 'game.txt':
   os._exit(87)
  return result
 installer.atomic_copy = stop_after_returning_legacy_file
@@ -683,7 +693,7 @@ with installer.target_transaction(target, require_stopped=True):
         self.assertEqual(self.service.settings.snapshot_game(game), before_settings)
         self.assertEqual(tree(self.game), before_files)
 
-    def test_experiment_commit_marker_failure_restores_game_preferences(self):
+    def test_fsr4_build_commit_marker_failure_preserves_files_and_preferences(self):
         root = self.root / 'Phantom Blade Zero'
         target = self.prepare_pbz_install(root)
         game = str(root)
@@ -691,13 +701,17 @@ with installer.target_transaction(target, require_stopped=True):
         self.service.settings.restore_game(game, before_settings)
         before_files = tree(target)
 
-        with patch.object(fsr4build, 'fetch', return_value='synthetic-fsr4.dll'), \
-             patch.object(installer, 'install_fsr4_build', return_value={'build': {}}), \
-             patch.object(self.service, '_write_config_sync', return_value={
-                 'ok': True, 'applied': [], 'rejected': [],
-             }):
+        dll = self.root / 'synthetic-fsr4.dll'
+        dll.write_bytes(b'synthetic community lite dll')
+        fake_build = dict(
+            fsr4build.find(constants.FSR4_STEAM_DECK_BUILD_ID),
+            file_bytes=dll.stat().st_size,
+            file_sha256=hashlib.sha256(dll.read_bytes()).hexdigest(),
+        )
+        with patch.object(fsr4build, 'FSR4_BUILDS', [fake_build]), \
+             patch.object(fsr4build, 'fetch', return_value=dll):
             self.assert_service_commit_failure(lambda: asyncio.run(
-                self.service.setup_deck_experiment(str(target), game)))
+                self.service.set_fsr4_build(str(target), fake_build['id'])))
 
         self.assertEqual(self.service.settings.snapshot_game(game), before_settings)
         self.assertEqual(tree(target), before_files)
@@ -1000,6 +1014,7 @@ with installer.target_transaction(sys.argv[2], include_known=False):
         self.assertEqual(ini.stat().st_mode & 0o777, 0o640)
         self.assertFalse(list(self.game.glob('.decky-optiscaler-tx-*')))
 
+    @unittest.skipUnless(CASE_SENSITIVE_FS, 'requires a case-sensitive filesystem')
     def test_managed_ini_recovers_canonical_absent_and_existing_case_alias(self):
         self.install()
         canonical = self.game / constants.INI_NAME
@@ -1039,6 +1054,7 @@ with installer.target_transaction(target,
         self.assertEqual(stat.S_IMODE(alias.stat().st_mode), 0o604)
         self.assertFalse(list(self.game.glob('.decky-optiscaler-tx-*')))
 
+    @unittest.skipUnless(CASE_SENSITIVE_FS, 'requires a case-sensitive filesystem')
     def test_managed_ini_refuses_two_existing_casefold_aliases_before_journaling(self):
         self.install()
         canonical = self.game / constants.INI_NAME
@@ -1416,8 +1432,12 @@ with installer.target_transaction(target, require_stopped=True):
         path = self.game / restorepoint.RESTORE_DIR / restorepoint.SNAPSHOT_FILE
         record = json.loads(path.read_text()); record['entries'].pop()
         path.write_text(json.dumps(record))
+        # Corrupt snapshots must still fail closed on write/restore operations
+        # (even when read-only restorepoint.info() fault-isolates per [CD-03]).
         with self.assertRaises(ValueError):
-            restorepoint.info(self.game)
+            restorepoint.restore(self.game)
+        with self.assertRaises(ValueError):
+            restorepoint.create(self.game, metadata)
 
     def test_restore_point_refuses_a_different_manifest_game_before_writing(self):
         self.install()
@@ -2088,31 +2108,54 @@ with installer.target_transaction(sys.argv[2],include_known=False):
         self.assertNotIn('required_target', plan)
         self.assertFalse(unrelated.get('required_target'))
 
-    def test_non_pbz_game_can_install_snapshot_but_cannot_start_pbz_experiment(self):
+    def test_fsr4_build_lifecycle_and_legacy_experiment_restorepoint_metadata_read(self):
         root = self.root / 'PBZ test server'
         target = self.prepare_pbz_install(root)
         self.assertTrue(restorepoint.info(target)['available'])
 
-        with patch.object(fsr4build, 'fetch', side_effect=AssertionError('fetch should not run')):
-            result = asyncio.run(self.service.setup_deck_experiment(
-                str(target), str(root), 'PBZ test server'))
+        # Existing restore points created by older builds carry `experiment` in
+        # game_settings; reading and validating them must stay backward-compatible.
+        legacy_meta = {
+            'game_path': str(root),
+            'game_settings': {'target': str(target), 'auto': True, 'experiment': True},
+            'launch_options': 'LSFG=1 %command%',
+        }
+        validated = restorepoint.validate_metadata(legacy_meta)
+        self.assertEqual(validated['game_settings']['experiment'], True)
 
-        self.assertFalse(result['ok'], result)
+        # Production FSR4 build switching preserves explicit nofg settings.
+        written = asyncio.run(self.service.write_config(str(target), [
+            {'section': 'FrameGen', 'key': 'Enabled', 'value': 'false'},
+            {'section': 'FrameGen', 'key': 'FGInput', 'value': 'nofg'},
+            {'section': 'FrameGen', 'key': 'FGOutput', 'value': 'nofg'},
+        ]))
+        self.assertTrue(written['ok'], written)
+        dll = self.root / 'community-lite.dll'
+        dll.write_bytes(b'synthetic community lite dll')
+        fake_build = dict(
+            fsr4build.find(constants.FSR4_STEAM_DECK_BUILD_ID),
+            file_bytes=dll.stat().st_size,
+            file_sha256=hashlib.sha256(dll.read_bytes()).hexdigest(),
+        )
+        with patch.object(fsr4build, 'FSR4_BUILDS', [fake_build]), \
+             patch.object(fsr4build, 'fetch', return_value=dll):
+            switched = asyncio.run(self.service.set_fsr4_build(str(target), fake_build['id']))
+        self.assertTrue(switched['ok'], switched)
+        ini = IniFile(target / constants.INI_NAME)
+        self.assertEqual(ini.get('FrameGen', 'FGInput'), 'nofg')
+        self.assertEqual(ini.get('FSR', 'Fsr4ForceEnableInt8'), '1')
 
-    def test_exact_pbz_name_allows_experiment_for_a_renamed_game_path(self):
+    def test_exact_pbz_name_grants_pbz_identity_for_a_renamed_game_path(self):
         root = self.root / 'Renamed Steam shortcut'
-        target = self.prepare_pbz_install(root)
-        with patch.object(fsr4build, 'fetch', return_value='synthetic-fsr4.dll'), \
-             patch.object(installer, 'install_fsr4_build', return_value={'build': {}}), \
-             patch.object(self.service, '_write_config_sync', return_value={
-                 'ok': True, 'applied': [], 'rejected': [],
-             }):
-            result = asyncio.run(self.service.setup_deck_experiment(
-                str(target), str(root), 'Phantom Blade Zero'))
-
-        self.assertTrue(result['ok'], result)
-        self.assertTrue(self.service.settings.get_pref(
-            'deck-experiment:' + str(root), False))
+        canonical = root / 'platform/steam'
+        canonical.mkdir(parents=True)
+        (canonical / 'PBZ.exe').write_bytes(b'MZ')
+        detail = asyncio.run(self.service.get_game(str(root), 'Phantom Blade Zero'))
+        self.assertTrue(detail['pbz_identity'])
+        self.assertEqual(detail['pbz_target'], str(canonical))
+        non_pbz = asyncio.run(self.service.get_game(str(root), 'PBZ test server'))
+        self.assertFalse(non_pbz['pbz_identity'])
+        self.assertIsNone(non_pbz['pbz_target'])
 
     def test_fuzzy_pbz_wiki_match_does_not_grant_pbz_profile_or_target_identity(self):
         root = self.root / 'Phantom Blade Zero fan game'
