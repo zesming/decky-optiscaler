@@ -12,6 +12,7 @@ import { Router, shownModals } from "@decky/ui";
 import { BasicPanel } from "../src/components/BasicPanel";
 import { Fsr4Panel } from "../src/components/Fsr4Panel";
 import { GamesList } from "../src/components/GamesList";
+import { InstallPanel } from "../src/components/InstallPanel";
 import { LibraryBrowser } from "../src/components/LibraryBrowser";
 import { MonitorTab } from "../src/components/MonitorTab";
 import { OptipatcherPanel } from "../src/components/OptipatcherPanel";
@@ -938,6 +939,7 @@ async function testSetupChecklistReapplyLaunchFlags() {
     prefs.clear();
     prefs.set("remember_choices", true);
     const appidA = 510001;
+    await setAppliedLaunchMetadata(String(appidA), ["-dx11"], []);
     steamLaunch.set(appidA, 'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx11 -myflag');
     fixtures.auto_install = () => ({ ok: true, plan: makePlan(["-dx12"]) });
 
@@ -1053,6 +1055,244 @@ async function testSetupChecklistReapplyLaunchFlags() {
       `got: ${JSON.stringify(afterC)}`,
     );
     await viewC.unmount();
+
+    // Case D (Comment 4726805911): Wiki changes -dx11 -> -dx12, user toggles "Launch options" switch ON/OFF in SetupChecklist
+    prefs.clear();
+    prefs.set("remember_choices", true);
+    const appidD = 510004;
+    await setAppliedLaunchMetadata(String(appidD), ["-dx11"], []);
+    steamLaunch.set(appidD, 'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx11 -myflag');
+
+    const viewD = await mount(
+      <SetupChecklist
+        detail={makeDetail("")}
+        appid={String(appidD)}
+        plan={makePlan(["-dx12"])}
+        recommendation={null}
+        loadingWiki={false}
+        auto
+        live={null}
+        running={false}
+        onSetAuto={() => {}}
+        onManual={() => {}}
+        onLogs={() => {}}
+        onChanged={() => {}}
+        onReloadPlan={() => {}}
+        onResetConfig={() => {}}
+      />,
+    );
+    const launchToggleD = findAll(viewD.host, '[data-mock="ToggleField"]')
+      .find((node) => node.textContent?.includes("Launch options"))
+      ?.querySelector<HTMLElement>("[data-toggle]");
+    check("SetupChecklist renders Launch options toggle when wiki changes flag", Boolean(launchToggleD));
+    await act(async () => { launchToggleD?.click(); });
+    await settle();
+    const afterDOn = steamLaunch.get(appidD) ?? "";
+    const metaDOn = prefs.get(`applied_launch:${appidD}`) as { flags?: string[]; extraOverrides?: string[] } | undefined;
+    check(
+      "SetupChecklist applyLaunch(true) strips stale -dx11 and sets -dx12 while keeping -myflag",
+      afterDOn === 'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx12 -myflag',
+      `got: ${JSON.stringify(afterDOn)}`,
+    );
+    check(
+      "SetupChecklist applyLaunch(true) updates persisted applied_launch metadata to ['-dx12']",
+      JSON.stringify(metaDOn) === JSON.stringify({ flags: ["-dx12"], extraOverrides: [] }),
+      `got: ${JSON.stringify(metaDOn)}`,
+    );
+
+    // Toggle OFF strips proxy and persisted -dx12, keeps -myflag, clears applied_launch
+    const launchToggleDOff = findAll(viewD.host, '[data-mock="ToggleField"]')
+      .find((node) => node.textContent?.includes("Launch options"))
+      ?.querySelector<HTMLElement>("[data-toggle]");
+    await act(async () => { launchToggleDOff?.click(); });
+    await settle();
+    const afterDOff = steamLaunch.get(appidD) ?? "";
+    check(
+      "SetupChecklist applyLaunch(false) strips proxy and persisted -dx12 while keeping -myflag",
+      afterDOff === "%command% -myflag",
+      `got: ${JSON.stringify(afterDOff)}`,
+    );
+    check(
+      "SetupChecklist applyLaunch(false) clears persisted applied_launch metadata on success",
+      !prefs.has(`applied_launch:${appidD}`),
+      `got: ${JSON.stringify(prefs.get(`applied_launch:${appidD}`))}`,
+    );
+
+    // Failed Steam write must not overwrite or clear persisted applied_launch metadata
+    await setAppliedLaunchMetadata(String(appidD), ["-dx11"], []);
+    steamLaunch.set(appidD, 'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx11');
+    const prevSetterD = (globalThis as any).SteamClient.Apps.SetAppLaunchOptions;
+    (globalThis as any).SteamClient.Apps.SetAppLaunchOptions = () => {
+      throw new Error("steam rejected");
+    };
+    const launchToggleDFail = findAll(viewD.host, '[data-mock="ToggleField"]')
+      .find((node) => node.textContent?.includes("Launch options"))
+      ?.querySelector<HTMLElement>("[data-toggle]");
+    await act(async () => { launchToggleDFail?.click(); });
+    await settle();
+    const metaDFail = prefs.get(`applied_launch:${appidD}`) as { flags?: string[]; extraOverrides?: string[] } | undefined;
+    check(
+      "SetupChecklist keeps previous applied_launch metadata intact when Steam write fails",
+      JSON.stringify(metaDFail) === JSON.stringify({ flags: ["-dx11"], extraOverrides: [] }),
+      `got: ${JSON.stringify(metaDFail)}`,
+    );
+    (globalThis as any).SteamClient.Apps.SetAppLaunchOptions = prevSetterD;
+    await viewD.unmount();
+
+    // Case E (Comment 4726805916): InstallPanel manual apply writes -dx11 and records metadata;
+    // later Wiki changes to -dx12 and SetupChecklist Re-apply strips -dx11 (no duplicate flags)
+    prefs.clear();
+    prefs.set("remember_choices", true);
+    const appidE = 510005;
+    steamLaunch.set(appidE, "");
+    fixtures.install = () => ({ ok: true });
+    fixtures.get_fsr4_info = () => ({
+      status: { files: {}, ready: true, required: [] },
+      sources: [],
+      gpu: DECK_GPU,
+    });
+    fixtures.verify_install = () => ({ ok: true, complete: true, problems: [] });
+    fixtures.get_optipatcher_status = () => ({
+      available: false,
+      installed: false,
+      version: null,
+      path: "",
+    });
+
+    const installViewE = await mount(
+      <InstallPanel
+        detail={makeDetail("")}
+        status={BUNDLE_STATUS}
+        appid={String(appidE)}
+        live={null}
+        running={false}
+        autoPlan={{
+          plan: makePlan(["-dx11"]),
+          recommendation: null,
+          loading: false,
+          reload: async () => {},
+        }}
+        onChanged={async () => {}}
+      />,
+    );
+    const setLaunchBtnE = findAll(installViewE.host, '[data-mock="ButtonItem"]')
+      .find((node) => node.textContent?.includes("Set launch options for me"));
+    check("InstallPanel exposes Set launch options for me button", Boolean(setLaunchBtnE));
+    await act(async () => { setLaunchBtnE?.click(); });
+    await settle();
+    const afterManualE = steamLaunch.get(appidE) ?? "";
+    const metaManualE = prefs.get(`applied_launch:${appidE}`) as { flags?: string[]; extraOverrides?: string[] } | undefined;
+    check(
+      "InstallPanel applies -dx11 and records applied_launch metadata",
+      afterManualE === 'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx11' &&
+        JSON.stringify(metaManualE) === JSON.stringify({ flags: ["-dx11"], extraOverrides: [] }),
+      `steam=${JSON.stringify(afterManualE)} meta=${JSON.stringify(metaManualE)}`,
+    );
+    await installViewE.unmount();
+
+    // Verify InstallPanel offerLaunchOptions confirmation modal previews reconciled -dx12 (without stale -dx11)
+    shownModals.length = 0;
+    const installPreviewE = await mount(
+      <InstallPanel
+        detail={makeDetail("")}
+        status={BUNDLE_STATUS}
+        appid={String(appidE)}
+        live={null}
+        running={false}
+        autoPlan={{
+          plan: makePlan(["-dx12"]),
+          recommendation: null,
+          loading: false,
+          reload: async () => {},
+        }}
+        onChanged={async () => {}}
+      />,
+    );
+    const reinstallBtnE = findAll(installPreviewE.host, '[data-mock="ButtonItem"]')
+      .find((node) => node.textContent?.includes("Reinstall as dxgi.dll"));
+    await act(async () => { reinstallBtnE?.click(); });
+    await settle();
+    const latestModalE = shownModals[shownModals.length - 1];
+    check(
+      "InstallPanel offerLaunchOptions modal previews reconciled -dx12 without stale -dx11",
+      Boolean(latestModalE) &&
+        (latestModalE.props as { launchOption?: string }).launchOption ===
+          'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx12',
+      `got: ${JSON.stringify((latestModalE?.props as { launchOption?: string } | undefined)?.launchOption)}`,
+    );
+    await respondLatestModal("cancel");
+    await installPreviewE.unmount();
+
+    // Now open SetupChecklist with Wiki updated to -dx12 and click Re-apply
+    fixtures.auto_install = () => ({ ok: true, plan: makePlan(["-dx12"]) });
+    const checklistViewE = await mount(
+      <SetupChecklist
+        detail={makeDetail("")}
+        appid={String(appidE)}
+        plan={makePlan(["-dx12"])}
+        recommendation={null}
+        loadingWiki={false}
+        auto
+        live={null}
+        running={false}
+        onSetAuto={() => {}}
+        onManual={() => {}}
+        onLogs={() => {}}
+        onChanged={() => {}}
+        onReloadPlan={() => {}}
+        onResetConfig={() => {}}
+      />,
+    );
+    const reapplyBtnE = findAll(checklistViewE.host, '[data-mock="DialogButton"]')
+      .find((node) => node.textContent?.trim() === "Set up again");
+    await act(async () => { reapplyBtnE?.click(); });
+    await settle();
+    const afterReapplyE = steamLaunch.get(appidE) ?? "";
+    check(
+      "SetupChecklist reapply() strips -dx11 previously written by InstallPanel and leaves only -dx12",
+      afterReapplyE === 'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx12',
+      `got: ${JSON.stringify(afterReapplyE)}`,
+    );
+    await checklistViewE.unmount();
+
+    // Case F (Comment 4726805919): Launch writes disabled during install -> user manually sets
+    // "%command% -vulkan -custom" in Steam -> Wiki drops -vulkan -> Re-apply preserves BOTH flags
+    prefs.clear();
+    prefs.set("remember_choices", true);
+    const appidF = 510006;
+    // No applied_launch metadata because launch-option writes were disabled at install time
+    steamLaunch.set(appidF, "%command% -vulkan -custom");
+    fixtures.auto_install = () => ({ ok: true, plan: makePlan([]) });
+
+    const viewF = await mount(
+      <SetupChecklist
+        detail={makeDetail("")}
+        appid={String(appidF)}
+        plan={makePlan(["-vulkan"])}
+        recommendation={null}
+        loadingWiki={false}
+        auto
+        live={null}
+        running={false}
+        onSetAuto={() => {}}
+        onManual={() => {}}
+        onLogs={() => {}}
+        onChanged={() => {}}
+        onReloadPlan={() => {}}
+        onResetConfig={() => {}}
+      />,
+    );
+    const reapplyBtnF = findAll(viewF.host, '[data-mock="DialogButton"]')
+      .find((node) => node.textContent?.trim() === "Set up again");
+    await act(async () => { reapplyBtnF?.click(); });
+    await settle();
+    const afterF = steamLaunch.get(appidF) ?? "";
+    check(
+      "reapply() preserves player's manually added -vulkan and -custom when plugin never owned -vulkan",
+      afterF === 'WINEDLLOVERRIDES="dxgi=n,b" %command% -vulkan -custom',
+      `got: ${JSON.stringify(afterF)}`,
+    );
+    await viewF.unmount();
   } finally {
     (globalThis as any).SteamClient = prevSteam;
   }

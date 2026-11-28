@@ -15,6 +15,7 @@ import {
 import { setLaunchOptions } from "../hooks/useRunningGame";
 import { useI18n } from "../i18n";
 import {
+  applyManagedLaunchOptions,
   currentLaunchOptions,
   hasLaunchFlags,
   hasOverride,
@@ -23,7 +24,7 @@ import {
   mergeLaunchOptions,
   overrideStem,
   preserveExistingInstall,
-  recordPreviousLaunchOptions,
+  reconcileLaunchOptions,
   recordedValue,
   resolveChoice,
   stripLaunchOptions,
@@ -38,8 +39,8 @@ import {
   recall,
   recallLaunchAction,
   remember,
-  setAppliedLaunchMetadata,
 } from "../prefs";
+import type { AppliedLaunchMetadata } from "../prefs";
 import type {
   AutoPlan,
   GameDetail,
@@ -139,6 +140,10 @@ export function SetupChecklist({
   const [launchNow, setLaunchNow] = useState<string | null>(null);
   const [launchReadable, setLaunchReadable] = useState(false);
   const [launchLoaded, setLaunchLoaded] = useState(false);
+  const [persistedLaunch, setPersistedLaunch] = useState<AppliedLaunchMetadata>({
+    flags: [],
+    extraOverrides: [],
+  });
   const [report, setReport] = useState<MonitorReport | null>(null);
   const launchRequest = useRef(0);
   const activeAppid = useRef(appid);
@@ -164,20 +169,26 @@ export function SetupChecklist({
       setLaunchNow(null);
       setLaunchReadable(false);
       setLaunchLoaded(true);
+      setPersistedLaunch({ flags: [], extraOverrides: [] });
       return;
     }
     setLaunchLoaded(false);
     try {
-      const value = await currentLaunchOptions(appid);
+      const [value, persisted] = await Promise.all([
+        currentLaunchOptions(appid),
+        getAppliedLaunchMetadata(appid),
+      ]);
       if (activeAppid.current !== appid || launchRequest.current !== request) return;
       setLaunchNow(value);
       setLaunchReadable(value !== null);
       setLaunchLoaded(true);
+      setPersistedLaunch(persisted);
     } catch {
       if (activeAppid.current === appid && launchRequest.current === request) {
         setLaunchNow(null);
         setLaunchReadable(false);
         setLaunchLoaded(true);
+        setPersistedLaunch({ flags: [], extraOverrides: [] });
       }
     }
   }, [appid]);
@@ -208,7 +219,16 @@ export function SetupChecklist({
   const mergedLaunchOptions =
     launchNow === null
       ? null
-      : mergeLaunchOptions(launchNow, filename, launchFlags, extraOverrides);
+      : reconcileLaunchOptions({
+          current: launchNow,
+          oldFilename: detail.install.filename ?? filename,
+          nextFilename: filename,
+          nextFlags: launchFlags,
+          nextExtraOverrides: extraOverrides,
+          persisted: persistedLaunch,
+          recordedOriginal: recordedValue(detail.install.launch_record),
+          applyNext: true,
+        }).value;
   const launchManualMergeRequired = launchNow !== null && mergedLaunchOptions === null;
   const launchCommand = mergedLaunchOptions ?? launchWanted;
 
@@ -254,6 +274,7 @@ export function SetupChecklist({
       targetDir?: string;
       allowUnmanaged?: boolean;
       skipRecord?: boolean;
+      recordedOriginal?: string | null;
     },
   ): Promise<boolean> => {
     if (!appid) return false;
@@ -262,44 +283,51 @@ export function SetupChecklist({
     const activeFlags = override?.launchFlags ?? launchFlags;
     const activeExtra = override?.extraOverrides ?? extraOverrides;
     const activeWanted = override?.launchWanted ?? launchWanted;
-    const recordTarget = override?.targetDir ?? detail.install.path;
+    const recordTarget =
+      installed || override?.targetDir ? (override?.targetDir ?? detail.install.path) : null;
+    const effectiveRecordedOriginal =
+      override?.recordedOriginal !== undefined
+        ? override.recordedOriginal
+        : recordedValue(detail.install.launch_record);
 
-    let latest = await currentLaunchOptions(appid);
-    if (latest === null) {
+    const applied = await applyManagedLaunchOptions({
+      appid,
+      oldFilename: activeFilename,
+      nextFilename: activeFilename,
+      nextFlags: activeFlags,
+      nextExtraOverrides: activeExtra,
+      recordedOriginal: effectiveRecordedOriginal,
+      recordTarget,
+      skipRecord: override?.skipRecord,
+      applyNext: enabled,
+    });
+
+    if (applied.ok) {
+      // A launch-options read can still be in flight from before this write.
+      // Do not let its older disk snapshot replace the value Steam just took.
+      launchRequest.current += 1;
+      setLaunchNow(applied.value);
+      setLaunchReadable(true);
+      setLaunchLoaded(true);
+      setPersistedLaunch(applied.nextOwned);
+      toaster.toast({
+        title: enabled ? t("Launch options updated") : t("OptiScaler launch options removed"),
+        body: applied.value || detail.name,
+      });
+      return true;
+    }
+
+    if (applied.reason === "unreadable") {
       toaster.toast({
         title: t("Could not read Steam launch options"),
         body: t("The current value is unknown, so it was left unchanged."),
       });
-      return false;
-    }
-    if (enabled && !override?.skipRecord && (installed || override?.targetDir)) {
-      const recorded = await recordPreviousLaunchOptions(appid, recordTarget);
-      if (!recorded) {
-        toaster.toast({
-          title: t("Could not preserve launch options"),
-          body: t("Steam was not changed."),
-        });
-        return false;
-      }
-      latest = await currentLaunchOptions(appid);
-      if (latest === null) {
-        toaster.toast({
-          title: t("Could not read Steam launch options"),
-          body: t("Steam was not changed."),
-        });
-        return false;
-      }
-    }
-    const value = enabled
-      ? mergeLaunchOptions(latest, activeFilename, activeFlags, activeExtra)
-      : stripLaunchOptions(
-          latest,
-          activeFilename,
-          activeFlags,
-          activeExtra,
-          recordedValue(detail.install.launch_record),
-        );
-    if (value === null) {
+    } else if (applied.reason === "preserve_failed") {
+      toaster.toast({
+        title: t("Could not preserve launch options"),
+        body: t("Steam was not changed."),
+      });
+    } else if (applied.reason === "manual_merge") {
       toaster.toast({
         title: t("Merge launch options manually"),
         body: t(
@@ -307,30 +335,12 @@ export function SetupChecklist({
           { opt: activeWanted },
         ),
       });
-      return false;
-    }
-    if (setLaunchOptions(Number(appid), value)) {
-      // A launch-options read can still be in flight from before this write.
-      // Do not let its older disk snapshot replace the value Steam just took.
-      launchRequest.current += 1;
-      setLaunchNow(value);
-      setLaunchReadable(true);
-      setLaunchLoaded(true);
-      if (enabled) {
-        await setAppliedLaunchMetadata(appid, activeFlags, activeExtra);
-      } else {
-        await clearAppliedLaunchMetadata(appid);
-      }
+    } else {
       toaster.toast({
-        title: enabled ? t("Launch options updated") : t("OptiScaler launch options removed"),
-        body: value || detail.name,
+        title: t("Could not reach Steam"),
+        body: t("Set the launch options manually."),
       });
-      return true;
     }
-    toaster.toast({
-      title: t("Could not reach Steam"),
-      body: t("Set the launch options manually."),
-    });
     return false;
   };
 
@@ -423,6 +433,7 @@ export function SetupChecklist({
           targetDir: detail.target,
           allowUnmanaged: true,
           skipRecord: true,
+          recordedOriginal: recordedValue(detail.install.launch_record) ?? launchAtInstall,
         });
         if (!launchApplied) {
           await onChanged();
@@ -529,19 +540,7 @@ export function SetupChecklist({
       }
       const oldFilename = detail.install.filename ?? filename;
       const recordedOriginal = recordedValue(detail.install.launch_record);
-      const persistedLaunch = await getAppliedLaunchMetadata(appid);
-      const oldPluginFlags = Array.from(
-        new Set([
-          ...persistedLaunch.flags,
-          ...(planned?.launch_flags ?? []).map((flag) => flag.trim()).filter(Boolean),
-        ]),
-      );
-      const oldPluginOverrides = Array.from(
-        new Set([
-          ...persistedLaunch.extraOverrides,
-          ...(planned?.reframework?.override ? [planned.reframework.override.trim()] : []).filter(Boolean),
-        ]),
-      );
+      const persistedLaunchBefore = await getAppliedLaunchMetadata(appid);
       await beforeManagedMutation();
       const launchAtInstall = appid ? await currentLaunchOptions(appid) : null;
       const folder = detail.path.split("/").filter(Boolean).pop() ?? detail.name;
@@ -571,80 +570,63 @@ export function SetupChecklist({
       const nextLaunchWanted = nextPlan?.launch_options ?? launchOptionFor(nextFilename);
       const filenameChanged = oldFilename.toLowerCase() !== nextFilename.toLowerCase();
 
-      const nextFlagSet = new Set(nextLaunchFlags);
-      const removedFlags = oldPluginFlags.filter((flag) => !nextFlagSet.has(flag));
+      const nextFlagSet = new Set(nextNeedsLaunch ? nextLaunchFlags : []);
+      const hasRemovedFlags = persistedLaunchBefore.flags.some((flag) => !nextFlagSet.has(flag));
       const nextOverrideStems = new Set([
         ...(nextNeedsProxy ? [overrideStem(nextFilename).toLowerCase()] : []),
-        ...nextExtraOverrides.map((item) => overrideStem(item).toLowerCase()),
+        ...(nextNeedsLaunch
+          ? nextExtraOverrides.map((item) => overrideStem(item).toLowerCase())
+          : []),
       ]);
-      const removedExtraOverrides = oldPluginOverrides.filter(
+      const hasRemovedExtraOverrides = persistedLaunchBefore.extraOverrides.some(
         (item) => !nextOverrideStems.has(overrideStem(item).toLowerCase()),
       );
 
       let launchWarning: { title: string; body: string } | null = null;
       const shouldReconcileLaunch =
-        nextNeedsLaunch ||
-        filenameChanged ||
-        removedFlags.length > 0 ||
-        removedExtraOverrides.length > 0;
+        nextNeedsLaunch || filenameChanged || hasRemovedFlags || hasRemovedExtraOverrides;
       if (appid && shouldReconcileLaunch) {
         const launchPref = await recall(PREF_INSTALL_LAUNCH);
         if (launchPref !== "never") {
-          const current = await currentLaunchOptions(appid);
-          if (current === null) {
+          const applied = await applyManagedLaunchOptions({
+            appid,
+            oldFilename,
+            nextFilename,
+            nextFlags: nextLaunchFlags,
+            nextExtraOverrides,
+            recordedOriginal,
+            recordTarget: detail.install.path,
+            applyNext: nextNeedsLaunch,
+            skipIfUnchanged: true,
+          });
+          if (applied.ok) {
+            if (applied.changed) {
+              launchRequest.current += 1;
+              setLaunchNow(applied.value);
+              setLaunchReadable(true);
+              setLaunchLoaded(true);
+            }
+            setPersistedLaunch(applied.nextOwned);
+          } else if (applied.reason === "unreadable") {
             launchWarning = {
               title: "Set up again — update launch options manually",
               body: `Steam launch options could not be read. Check Steam and make sure ${nextLaunchWanted} is set.`,
             };
+          } else if (applied.reason === "preserve_failed") {
+            launchWarning = {
+              title: "Set up again — update launch options manually",
+              body: `Could not preserve the original launch options, so Steam was not changed. Required override: ${nextLaunchWanted}`,
+            };
+          } else if (applied.reason === "manual_merge") {
+            launchWarning = {
+              title: "Set up again — merge launch options manually",
+              body: `Steam uses shell syntax that cannot be merged safely. Required override: ${nextLaunchWanted}`,
+            };
           } else {
-            let preserveOk = true;
-            if (recordedOriginal === null) {
-              preserveOk = await recordPreviousLaunchOptions(appid, detail.install.path);
-            }
-            if (!preserveOk) {
-              launchWarning = {
-                title: "Set up again — update launch options manually",
-                body: `Could not preserve the original launch options, so Steam was not changed. Required override: ${nextLaunchWanted}`,
-              };
-            } else {
-              const needsStrip =
-                filenameChanged ||
-                removedFlags.length > 0 ||
-                removedExtraOverrides.length > 0;
-              const base = needsStrip
-                ? stripLaunchOptions(
-                    current,
-                    filenameChanged ? oldFilename : "",
-                    removedFlags,
-                    removedExtraOverrides,
-                    recordedOriginal,
-                  )
-                : current;
-              const merged = nextNeedsLaunch
-                ? mergeLaunchOptions(base, nextFilename, nextLaunchFlags, nextExtraOverrides)
-                : base;
-              if (merged === null) {
-                launchWarning = {
-                  title: "Set up again — merge launch options manually",
-                  body: `Steam uses shell syntax that cannot be merged safely. Required override: ${nextLaunchWanted}`,
-                };
-              } else if (merged !== current) {
-                if (setLaunchOptions(Number(appid), merged)) {
-                  launchRequest.current += 1;
-                  setLaunchNow(merged);
-                  setLaunchReadable(true);
-                  setLaunchLoaded(true);
-                  await setAppliedLaunchMetadata(appid, nextLaunchFlags, nextExtraOverrides);
-                } else {
-                  launchWarning = {
-                    title: "Set up again — Steam rejected launch options",
-                    body: `Update Steam launch options manually to: ${merged}`,
-                  };
-                }
-              } else {
-                await setAppliedLaunchMetadata(appid, nextLaunchFlags, nextExtraOverrides);
-              }
-            }
+            launchWarning = {
+              title: "Set up again — Steam rejected launch options",
+              body: `Update Steam launch options manually to: ${applied.value ?? nextLaunchWanted}`,
+            };
           }
         }
       }
@@ -774,6 +756,7 @@ export function SetupChecklist({
 
       filesRemoved = true;
       await clearAppliedLaunchMetadata(appid);
+      setPersistedLaunch({ flags: [], extraOverrides: [] });
       onRemoved?.();
       if (rememberIt) await remember(PREF_REMOVE_LAUNCH, action);
       setRemoveRetry(null);

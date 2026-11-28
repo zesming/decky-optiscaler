@@ -21,9 +21,15 @@
  *   the grounds that it is not ours to guess about.
  */
 import { createRestorePoint, getLaunchOptions, recordLaunchOptions } from "./api";
-import { readLaunchOptions } from "./hooks/useRunningGame";
+import { readLaunchOptions, setLaunchOptions } from "./hooks/useRunningGame";
 import { preferRecentLaunchOptions } from "./launchOptionState";
 import { t } from "./i18n";
+import {
+  clearAppliedLaunchMetadata,
+  getAppliedLaunchMetadata,
+  setAppliedLaunchMetadata,
+} from "./prefs";
+import type { AppliedLaunchMetadata } from "./prefs";
 import type { LaunchRecord } from "./types";
 
 /** What to do with the launch options when OptiScaler is removed. */
@@ -673,6 +679,134 @@ export async function currentLaunchOptions(appid: string | null): Promise<string
   }
 }
 
+export interface ReconcileLaunchOptionsInput {
+  current: string;
+  oldFilename?: string | null;
+  nextFilename: string;
+  nextFlags: string[];
+  nextExtraOverrides: string[];
+  persisted: AppliedLaunchMetadata;
+  recordedOriginal: string | null;
+  applyNext?: boolean;
+}
+
+export interface ReconcileLaunchOptionsResult {
+  value: string | null;
+  removedFlags: string[];
+  removedExtraOverrides: string[];
+  nextOwned: AppliedLaunchMetadata;
+}
+
+function normalizeTokenList(items: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of items) {
+    const trimmed = item.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+function normalizeOverrideList(items: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of items) {
+    const trimmed = item.trim();
+    if (!trimmed) continue;
+    const stem = overrideStem(trimmed).toLowerCase();
+    if (!stem || seen.has(stem)) continue;
+    seen.add(stem);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+/**
+ * Reconcile Steam launch options against previously plugin-applied flags and
+ * extra overrides while preserving user-managed entries.
+ *
+ * Only entries explicitly recorded in `persisted` are eligible for removal
+ * (plus `oldFilename` when switching proxy filenames or turning launch options
+ * off). When `applyNext` is true, ownership of a flag or extra override is only
+ * claimed if this plugin already owned it or actually had to add it.
+ */
+export function reconcileLaunchOptions(
+  input: ReconcileLaunchOptionsInput,
+): ReconcileLaunchOptionsResult {
+  const applyNext = input.applyNext ?? true;
+  const nextFlags = applyNext ? normalizeTokenList(input.nextFlags) : [];
+  const nextExtraOverrides = applyNext ? normalizeOverrideList(input.nextExtraOverrides) : [];
+  const persistedFlags = normalizeTokenList(input.persisted.flags);
+  const persistedExtraOverrides = normalizeOverrideList(input.persisted.extraOverrides);
+
+  const trimmedOld = (input.oldFilename ?? "").trim();
+  const trimmedNext = input.nextFilename.trim();
+  const nextNeedsProxy =
+    applyNext && Boolean(trimmedNext) && !trimmedNext.toLowerCase().endsWith(".asi");
+  const filenameChanged =
+    Boolean(trimmedOld) && (!applyNext || trimmedOld.toLowerCase() !== trimmedNext.toLowerCase());
+
+  const nextFlagSet = new Set(nextFlags);
+  const removedFlags = persistedFlags.filter((flag) => !nextFlagSet.has(flag));
+
+  const nextOverrideStems = new Set<string>([
+    ...(nextNeedsProxy ? [overrideStem(trimmedNext).toLowerCase()] : []),
+    ...nextExtraOverrides.map((item) => overrideStem(item).toLowerCase()),
+  ]);
+  const removedExtraOverrides = persistedExtraOverrides.filter(
+    (item) => !nextOverrideStems.has(overrideStem(item).toLowerCase()),
+  );
+
+  const needsStrip =
+    filenameChanged || removedFlags.length > 0 || removedExtraOverrides.length > 0;
+  const base = needsStrip
+    ? stripLaunchOptions(
+        input.current,
+        filenameChanged ? trimmedOld : "",
+        removedFlags,
+        removedExtraOverrides,
+        input.recordedOriginal,
+      )
+    : input.current;
+
+  let nextOwned: AppliedLaunchMetadata;
+  if (!applyNext) {
+    nextOwned = { flags: [], extraOverrides: [] };
+  } else {
+    const baseArgs = gameArgumentTokens(base);
+    const baseArgSet = new Set((baseArgs ?? []).map((token) => token.raw));
+    const persistedFlagSet = new Set(persistedFlags);
+    const nextOwnedFlags = nextFlags.filter(
+      (flag) => persistedFlagSet.has(flag) || !baseArgSet.has(flag),
+    );
+
+    const persistedOverrideStems = new Set(
+      persistedExtraOverrides.map((item) => overrideStem(item).toLowerCase()),
+    );
+    const nextOwnedOverrides = nextExtraOverrides.filter(
+      (ov) =>
+        persistedOverrideStems.has(overrideStem(ov).toLowerCase()) || !hasOverride(base, ov),
+    );
+    nextOwned = {
+      flags: nextOwnedFlags,
+      extraOverrides: nextOwnedOverrides,
+    };
+  }
+
+  const value = applyNext
+    ? mergeLaunchOptions(base, trimmedNext, nextFlags, nextExtraOverrides)
+    : base;
+
+  return {
+    value,
+    removedFlags,
+    removedExtraOverrides,
+    nextOwned,
+  };
+}
+
 /**
  * Keep this game's launch options as they were, before we write our own.
  *
@@ -685,19 +819,130 @@ export async function currentLaunchOptions(appid: string | null): Promise<string
  * backend, because it is the fresher of the two; `null` tells the backend to
  * fall back to Steam's config file instead of recording a value nobody read.
  */
+export async function preserveOriginalLaunchOptions(
+  appid: string | null,
+  targetDir: string,
+  currentKnown?: string | null,
+): Promise<{ ok: boolean; recordedValue: string | null }> {
+  if (!appid) return { ok: true, recordedValue: null };
+  const current = currentKnown !== undefined ? currentKnown : await currentLaunchOptions(appid);
+  if (current === null) return { ok: false, recordedValue: null };
+  try {
+    const result = await recordLaunchOptions(targetDir, current, appid);
+    if (!result.ok || !result.recorded) return { ok: false, recordedValue: null };
+    return {
+      ok: true,
+      recordedValue: typeof result.value === "string" ? result.value : current,
+    };
+  } catch {
+    return { ok: false, recordedValue: null };
+  }
+}
+
 export async function recordPreviousLaunchOptions(
   appid: string | null,
   targetDir: string,
 ): Promise<boolean> {
-  if (!appid) return true;
-  const current = await currentLaunchOptions(appid);
-  if (current === null) return false;
-  try {
-    const result = await recordLaunchOptions(targetDir, current, appid);
-    return Boolean(result.ok && result.recorded);
-  } catch {
-    return false;
+  return (await preserveOriginalLaunchOptions(appid, targetDir)).ok;
+}
+
+export interface ApplyManagedLaunchOptionsInput {
+  appid: string;
+  oldFilename?: string | null;
+  nextFilename: string;
+  nextFlags: string[];
+  nextExtraOverrides: string[];
+  recordedOriginal: string | null;
+  recordTarget?: string | null;
+  skipRecord?: boolean;
+  applyNext?: boolean;
+  skipIfUnchanged?: boolean;
+}
+
+export type ApplyManagedLaunchOptionsResult =
+  | { ok: true; value: string; changed: boolean; nextOwned: AppliedLaunchMetadata }
+  | {
+      ok: false;
+      reason: "unreadable" | "preserve_failed" | "manual_merge" | "steam_rejected";
+      value?: string;
+    };
+
+/**
+ * Read Steam's current launch options, preserve the pre-install value if not
+ * yet recorded, reconcile against persisted plugin-owned flags/overrides, write
+ * to Steam, and persist the updated ownership metadata only if Steam succeeds.
+ */
+export async function applyManagedLaunchOptions(
+  input: ApplyManagedLaunchOptionsInput,
+): Promise<ApplyManagedLaunchOptionsResult> {
+  const applyNext = input.applyNext ?? true;
+  let latest = await currentLaunchOptions(input.appid);
+  if (latest === null) {
+    return { ok: false, reason: "unreadable" };
   }
+
+  let effectiveRecordedOriginal = input.recordedOriginal;
+  if (applyNext && !input.skipRecord && effectiveRecordedOriginal === null && input.recordTarget) {
+    const preserved = await preserveOriginalLaunchOptions(
+      input.appid,
+      input.recordTarget,
+      latest,
+    );
+    if (!preserved.ok) {
+      return { ok: false, reason: "preserve_failed" };
+    }
+    effectiveRecordedOriginal = preserved.recordedValue;
+    latest = await currentLaunchOptions(input.appid);
+    if (latest === null) {
+      return { ok: false, reason: "unreadable" };
+    }
+  }
+
+  const persisted = await getAppliedLaunchMetadata(input.appid);
+  const reconciled = reconcileLaunchOptions({
+    current: latest,
+    oldFilename: input.oldFilename,
+    nextFilename: input.nextFilename,
+    nextFlags: input.nextFlags,
+    nextExtraOverrides: input.nextExtraOverrides,
+    persisted,
+    recordedOriginal: effectiveRecordedOriginal,
+    applyNext,
+  });
+
+  if (reconciled.value === null) {
+    return { ok: false, reason: "manual_merge" };
+  }
+
+  const changed = reconciled.value !== latest;
+  if (!changed && input.skipIfUnchanged) {
+    if (applyNext) {
+      await setAppliedLaunchMetadata(
+        input.appid,
+        reconciled.nextOwned.flags,
+        reconciled.nextOwned.extraOverrides,
+      );
+    } else {
+      await clearAppliedLaunchMetadata(input.appid);
+    }
+    return { ok: true, value: reconciled.value, changed: false, nextOwned: reconciled.nextOwned };
+  }
+
+  if (!setLaunchOptions(Number(input.appid), reconciled.value)) {
+    return { ok: false, reason: "steam_rejected", value: reconciled.value };
+  }
+
+  if (applyNext) {
+    await setAppliedLaunchMetadata(
+      input.appid,
+      reconciled.nextOwned.flags,
+      reconciled.nextOwned.extraOverrides,
+    );
+  } else {
+    await clearAppliedLaunchMetadata(input.appid);
+  }
+
+  return { ok: true, value: reconciled.value, changed, nextOwned: reconciled.nextOwned };
 }
 
 /** Snapshot an existing install before a managed file/runtime mutation. */

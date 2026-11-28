@@ -6,6 +6,7 @@ import path from "node:path";
 import {
   hasOverride,
   mergeWineOverrides,
+  reconcileLaunchOptions,
   stripLaunchOptions,
   stripOverride,
 } from "../src/launchOptions";
@@ -199,3 +200,164 @@ check("stripping extra override and flag with empty primary filename preserves p
     ["dinput8.dll"],
     "",
   ) === 'WINEDLLOVERRIDES="dxgi=n,b" %command% -myflag');
+
+console.log("=== reconcileLaunchOptions ===");
+
+{
+  const staleSwap = reconcileLaunchOptions({
+    current: 'WINEDLLOVERRIDES="dxgi=n,b;dinput8=n,b" %command% -dx11 -myflag',
+    oldFilename: "dxgi.dll",
+    nextFilename: "dxgi.dll",
+    nextFlags: ["-dx12"],
+    nextExtraOverrides: [],
+    persisted: { flags: ["-dx11"], extraOverrides: ["dinput8.dll"] },
+    recordedOriginal: "",
+    applyNext: true,
+  });
+  check(
+    "reconcileLaunchOptions removes stale persisted flag and extra override while keeping custom flag",
+    staleSwap.value === 'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx12 -myflag' &&
+      JSON.stringify(staleSwap.removedFlags) === JSON.stringify(["-dx11"]) &&
+      JSON.stringify(staleSwap.removedExtraOverrides) === JSON.stringify(["dinput8.dll"]) &&
+      JSON.stringify(staleSwap.nextOwned) === JSON.stringify({ flags: ["-dx12"], extraOverrides: [] }),
+  );
+}
+
+{
+  const userOwnedFlag = reconcileLaunchOptions({
+    current: "%command% -vulkan -custom",
+    oldFilename: "dxgi.dll",
+    nextFilename: "dxgi.dll",
+    nextFlags: ["-vulkan", "-dx12"],
+    nextExtraOverrides: [],
+    persisted: { flags: [], extraOverrides: [] },
+    recordedOriginal: "",
+    applyNext: true,
+  });
+  check(
+    "reconcileLaunchOptions does not steal ownership of user-added flag matching wiki flag",
+    userOwnedFlag.value === 'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx12 -vulkan -custom' &&
+      JSON.stringify(userOwnedFlag.nextOwned) === JSON.stringify({ flags: ["-dx12"], extraOverrides: [] }),
+  );
+
+  const afterWikiDropsVulkan = reconcileLaunchOptions({
+    current: userOwnedFlag.value!,
+    oldFilename: "dxgi.dll",
+    nextFilename: "dxgi.dll",
+    nextFlags: [],
+    nextExtraOverrides: [],
+    persisted: userOwnedFlag.nextOwned,
+    recordedOriginal: "",
+    applyNext: true,
+  });
+  check(
+    "reconcileLaunchOptions later removes only plugin-added -dx12 and preserves user -vulkan and -custom",
+    afterWikiDropsVulkan.value === 'WINEDLLOVERRIDES="dxgi=n,b" %command% -vulkan -custom' &&
+      JSON.stringify(afterWikiDropsVulkan.nextOwned) === JSON.stringify({ flags: [], extraOverrides: [] }),
+  );
+}
+
+{
+  const userOwnedOverride = reconcileLaunchOptions({
+    current: 'WINEDLLOVERRIDES="dinput8=n,b" %command%',
+    oldFilename: "dxgi.dll",
+    nextFilename: "dxgi.dll",
+    nextFlags: [],
+    nextExtraOverrides: ["dinput8.dll"],
+    persisted: { flags: [], extraOverrides: [] },
+    recordedOriginal: "",
+    applyNext: true,
+  });
+  check(
+    "reconcileLaunchOptions does not claim ownership of pre-existing user extra override",
+    userOwnedOverride.value === 'WINEDLLOVERRIDES="dxgi=n,b;dinput8=n,b" %command%' &&
+      JSON.stringify(userOwnedOverride.nextOwned) === JSON.stringify({ flags: [], extraOverrides: [] }),
+  );
+}
+
+{
+  const turnOff = reconcileLaunchOptions({
+    current: 'WINEDLLOVERRIDES="dxgi=n,b;dinput8=n,b" %command% -dx11 -custom',
+    oldFilename: "dxgi.dll",
+    nextFilename: "dxgi.dll",
+    nextFlags: ["-dx11"],
+    nextExtraOverrides: ["dinput8.dll"],
+    persisted: { flags: ["-dx11"], extraOverrides: ["dinput8.dll"] },
+    recordedOriginal: "",
+    applyNext: false,
+  });
+  check(
+    "reconcileLaunchOptions with applyNext=false strips proxy and persisted items while preserving custom flag",
+    turnOff.value === "%command% -custom" &&
+      JSON.stringify(turnOff.nextOwned) === JSON.stringify({ flags: [], extraOverrides: [] }),
+  );
+}
+
+{
+  const proxySwitch = reconcileLaunchOptions({
+    current: 'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx11',
+    oldFilename: "dxgi.dll",
+    nextFilename: "winmm.dll",
+    nextFlags: ["-dx11"],
+    nextExtraOverrides: [],
+    persisted: { flags: ["-dx11"], extraOverrides: [] },
+    recordedOriginal: "",
+    applyNext: true,
+  });
+  check(
+    "reconcileLaunchOptions strips old proxy override when filename changes and keeps persisted flag ownership",
+    proxySwitch.value === 'WINEDLLOVERRIDES="winmm=n,b" %command% -dx11' &&
+      JSON.stringify(proxySwitch.nextOwned) === JSON.stringify({ flags: ["-dx11"], extraOverrides: [] }),
+  );
+}
+
+{
+  const sameProxyCaseInsensitive = reconcileLaunchOptions({
+    current: 'WINEDLLOVERRIDES="dxgi=n,b" %command%',
+    oldFilename: "DXGI.DLL",
+    nextFilename: "dxgi.dll",
+    nextFlags: [],
+    nextExtraOverrides: [],
+    persisted: { flags: [], extraOverrides: [] },
+    recordedOriginal: "",
+    applyNext: true,
+  });
+  check(
+    "reconcileLaunchOptions treats filename comparison case-insensitively",
+    sameProxyCaseInsensitive.value === 'WINEDLLOVERRIDES="dxgi=n,b" %command%',
+  );
+}
+
+{
+  const originalPreserved = reconcileLaunchOptions({
+    current: 'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx11 -myflag',
+    oldFilename: "dxgi.dll",
+    nextFilename: "dxgi.dll",
+    nextFlags: ["-dx12"],
+    nextExtraOverrides: [],
+    persisted: { flags: ["-dx11"], extraOverrides: [] },
+    recordedOriginal: "%command% -dx11",
+    applyNext: true,
+  });
+  check(
+    "reconcileLaunchOptions respects recordedOriginal when stripping stale persisted flag",
+    originalPreserved.value === 'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx12 -dx11 -myflag',
+  );
+}
+
+{
+  const unsupportedShell = reconcileLaunchOptions({
+    current: "foo && %command%",
+    oldFilename: "dxgi.dll",
+    nextFilename: "dxgi.dll",
+    nextFlags: ["-dx12"],
+    nextExtraOverrides: [],
+    persisted: { flags: [], extraOverrides: [] },
+    recordedOriginal: "foo && %command%",
+    applyNext: true,
+  });
+  check(
+    "reconcileLaunchOptions fails closed on unsupported shell syntax",
+    unsupportedShell.value === null,
+  );
+}

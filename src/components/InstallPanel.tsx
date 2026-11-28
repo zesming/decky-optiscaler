@@ -12,15 +12,22 @@ import {
 import { toaster } from "@decky/api";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { install, setGameTarget, setWikiEntry } from "../api";
-import { setLaunchOptions } from "../hooks/useRunningGame";
 import {
+  applyManagedLaunchOptions,
   currentLaunchOptions,
   launchOptionFor,
-  mergeLaunchOptions,
   preserveExistingInstall,
-  recordPreviousLaunchOptions,
+  reconcileLaunchOptions,
+  recordedValue,
 } from "../launchOptions";
-import { PREF_INSTALL_LAUNCH, isRemembering, recall, remember } from "../prefs";
+import {
+  PREF_INSTALL_LAUNCH,
+  getAppliedLaunchMetadata,
+  isRemembering,
+  recall,
+  remember,
+} from "../prefs";
+import type { AppliedLaunchMetadata } from "../prefs";
 import { useAutoPlan } from "../hooks/useAutoPlan";
 import { useI18n } from "../i18n";
 import type { GameDetail, LiveStatus, PayloadStatus } from "../types";
@@ -128,6 +135,10 @@ export function InstallPanel({
    */
   const [launchNow, setLaunchNow] = useState<string | null>(null);
   const [launchRead, setLaunchRead] = useState(false);
+  const [persistedLaunch, setPersistedLaunch] = useState<AppliedLaunchMetadata>({
+    flags: [],
+    extraOverrides: [],
+  });
   const launchRequest = useRef(0);
   const activeAppid = useRef(appid);
   activeAppid.current = appid;
@@ -164,14 +175,19 @@ export function InstallPanel({
     const request = ++launchRequest.current;
     setLaunchRead(false);
     try {
-      const value = await currentLaunchOptions(appid);
+      const [value, persisted] = await Promise.all([
+        currentLaunchOptions(appid),
+        getAppliedLaunchMetadata(appid),
+      ]);
       if (activeAppid.current !== appid || launchRequest.current !== request) return;
       setLaunchNow(value);
       setLaunchRead(true);
+      setPersistedLaunch(persisted);
     } catch {
       if (activeAppid.current === appid && launchRequest.current === request) {
         setLaunchNow(null);
         setLaunchRead(true);
+        setPersistedLaunch({ flags: [], extraOverrides: [] });
       }
     }
   }, [appid]);
@@ -192,7 +208,16 @@ export function InstallPanel({
   const mergedLaunchOption =
     launchNow === null
       ? null
-      : mergeLaunchOptions(launchNow, filename, plannedFlags, extraOverrides);
+      : reconcileLaunchOptions({
+          current: launchNow,
+          oldFilename: detail.install.installed ? detail.install.filename : null,
+          nextFilename: filename,
+          nextFlags: plannedFlags,
+          nextExtraOverrides: extraOverrides,
+          persisted: persistedLaunch,
+          recordedOriginal: recordedValue(detail.install.launch_record),
+          applyNext: true,
+        }).value;
   const launchManualMergeRequired = launchNow !== null && mergedLaunchOption === null;
   const launchCommand = mergedLaunchOption ?? launchOptionFor(filename);
 
@@ -252,6 +277,7 @@ export function InstallPanel({
         setLaunchRead(true);
       }
       const firstInstall = !detail.install.installed;
+      const previousFilename = detail.install.installed ? detail.install.filename : null;
       const result = await install(
         target,
         filename,
@@ -267,7 +293,11 @@ export function InstallPanel({
           body: `${filename} in ${target.split("/").slice(-2).join("/")}`,
         });
         await onChanged();
-        await offerLaunchOptions(true);
+        await offerLaunchOptions(
+          true,
+          previousFilename,
+          recordedValue(detail.install.launch_record) ?? launchAtInstall,
+        );
       } else {
         toaster.toast({ title: t("Install failed"), body: String(result.error) });
       }
@@ -282,24 +312,59 @@ export function InstallPanel({
    * The one thing an install cannot do for itself without being asked.
    * Answered already? Honour that answer and say nothing.
    */
-  const offerLaunchOptions = async (justInstalled = false) => {
+  const offerLaunchOptions = async (
+    justInstalled = false,
+    oldFilename?: string | null,
+    recordedAtInstall?: string | null,
+  ) => {
     if (!appid || needsNoOverride) return;
-    const latest = await currentLaunchOptions(appid);
+    const [latest, persisted] = await Promise.all([
+      currentLaunchOptions(appid),
+      getAppliedLaunchMetadata(appid),
+    ]);
     if (latest !== null) {
       setLaunchNow(latest);
       setLaunchRead(true);
     }
+    setPersistedLaunch(persisted);
+    const effectiveRecordedOriginal =
+      recordedAtInstall !== undefined
+        ? recordedAtInstall
+        : recordedValue(detail.install.launch_record);
+    const reconciledPreview =
+      latest === null
+        ? null
+        : reconcileLaunchOptions({
+            current: latest,
+            oldFilename:
+              oldFilename !== undefined
+                ? oldFilename
+                : detail.install.installed
+                  ? detail.install.filename
+                  : null,
+            nextFilename: filename,
+            nextFlags: plannedFlags,
+            nextExtraOverrides: extraOverrides,
+            persisted,
+            recordedOriginal: effectiveRecordedOriginal,
+            applyNext: true,
+          }).value;
     const preview =
       latest === null
         ? launchOptionFor(filename)
-        : mergeLaunchOptions(latest, filename, plannedFlags, extraOverrides) ??
+        : reconciledPreview ??
           t("Manual merge required. Add this override to your existing launch options: {opt}", {
             opt: launchOptionFor(filename),
           });
     const remembered = await recall(PREF_INSTALL_LAUNCH);
     if (remembered === "never") return;
+    const applyOptions = {
+      confirmedTarget: justInstalled ? target : undefined,
+      oldFilename,
+      recordedOriginal: effectiveRecordedOriginal,
+    };
     if (remembered === "always") {
-      void applyLaunchOptions(justInstalled ? target : undefined);
+      void applyLaunchOptions(applyOptions);
       return;
     }
     const canRemember = await isRemembering();
@@ -310,13 +375,18 @@ export function InstallPanel({
         canRemember={canRemember}
         onDecide={(apply, rememberIt) => {
           if (rememberIt) void remember(PREF_INSTALL_LAUNCH, apply ? "always" : "never");
-          if (apply) void applyLaunchOptions(justInstalled ? target : undefined);
+          if (apply) void applyLaunchOptions(applyOptions);
         }}
       />,
     );
   };
 
-  const applyLaunchOptions = async (confirmedTarget?: string) => {
+  const applyLaunchOptions = async (options?: {
+    confirmedTarget?: string;
+    oldFilename?: string | null;
+    recordedOriginal?: string | null;
+  }) => {
+    const confirmedTarget = options?.confirmedTarget;
     if (requiredTargetMismatch || (!detail.install.managed && !confirmedTarget)) return false;
     if (!appid) {
       toaster.toast({
@@ -325,37 +395,48 @@ export function InstallPanel({
       });
       return false;
     }
-    let latest = await currentLaunchOptions(appid);
-    if (latest === null) {
+    const recordTarget =
+      detail.install.installed || confirmedTarget
+        ? (confirmedTarget ?? detail.install.path)
+        : null;
+    const effectiveRecordedOriginal =
+      options?.recordedOriginal !== undefined
+        ? options.recordedOriginal
+        : recordedValue(detail.install.launch_record);
+    const applied = await applyManagedLaunchOptions({
+      appid,
+      oldFilename:
+        options?.oldFilename !== undefined
+          ? options.oldFilename
+          : detail.install.installed
+            ? detail.install.filename
+            : null,
+      nextFilename: filename,
+      nextFlags: plannedFlags,
+      nextExtraOverrides: extraOverrides,
+      recordedOriginal: effectiveRecordedOriginal,
+      recordTarget,
+      applyNext: true,
+    });
+    if (applied.ok) {
+      launchRequest.current += 1;
+      setLaunchNow(applied.value);
+      setLaunchRead(true);
+      setPersistedLaunch(applied.nextOwned);
+      toaster.toast({ title: t("Launch options updated"), body: applied.value });
+      return true;
+    }
+    if (applied.reason === "unreadable") {
       toaster.toast({
         title: t("Could not read Steam launch options"),
         body: t("The current value is unknown, so it was left unchanged."),
       });
-      return false;
-    }
-    if (detail.install.installed || confirmedTarget) {
-      const recorded = await recordPreviousLaunchOptions(
-        appid,
-        confirmedTarget ?? detail.install.path,
-      );
-      if (!recorded) {
-        toaster.toast({
-          title: t("Could not preserve launch options"),
-          body: t("Steam was not changed."),
-        });
-        return false;
-      }
-      latest = await currentLaunchOptions(appid);
-      if (latest === null) {
-        toaster.toast({
-          title: t("Could not read Steam launch options"),
-          body: t("Steam was left unchanged."),
-        });
-        return false;
-      }
-    }
-    const value = mergeLaunchOptions(latest, filename, plannedFlags, extraOverrides);
-    if (value === null) {
+    } else if (applied.reason === "preserve_failed") {
+      toaster.toast({
+        title: t("Could not preserve launch options"),
+        body: t("Steam was not changed."),
+      });
+    } else if (applied.reason === "manual_merge") {
       toaster.toast({
         title: t("Merge launch options manually"),
         body: t(
@@ -363,21 +444,13 @@ export function InstallPanel({
           { opt: launchOptionFor(filename) },
         ),
       });
-      return false;
-    }
-    if (setLaunchOptions(Number(appid), value)) {
-      launchRequest.current += 1;
-      setLaunchNow(value);
-      setLaunchRead(true);
-      toaster.toast({ title: t("Launch options updated"), body: value });
-      return true;
     } else {
       toaster.toast({
         title: t("Could not set launch options"),
         body: t("Set them manually in Steam."),
       });
-      return false;
     }
+    return false;
   };
 
   const wikiNotes = mergedWikiNotes(recommendation);
