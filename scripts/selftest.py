@@ -1228,9 +1228,9 @@ def check_wiki_mirrors():
                 check(f"origin {type(failure).__name__} failure reaches a valid mirror",
                       result["ok"] and result["count"] == 1 and client.last_error is None
                       and [c.args[0] for c in calls] == urls[:2])
-                check("wiki attempts use short timeouts and mirrors require verified TLS",
+                check("wiki attempts use short timeouts without unverified TLS override",
                       all(c.kwargs["timeout"] == wiki.COMPAT_FETCH_TIMEOUT for c in calls)
-                      and calls[1].kwargs["allow_unverified"] is False)
+                      and all(not c.kwargs.get("allow_unverified", False) for c in calls))
 
         with patch.object(wiki, "_http_get", side_effect=[TimeoutError("blocked"),
                           "<html>unavailable</html>", table]) as get:
@@ -1251,8 +1251,8 @@ def check_wiki_mirrors():
                   client.revalidate()["ok"] and client.last_error is None
                   and get.call_count == 1 and get.call_args.args[0] == origin)
 
-    # A prior origin fetch can leave the transport's legacy unverified context
-    # cached. Mirrors must neither reuse it nor select it as a last resort.
+    # Even if an unverified context is injected into cache or candidates,
+    # _http_get must never reuse it or fall back to it.
     import ssl
     verified = ssl.create_default_context()
     unverified = ssl._create_unverified_context()
@@ -1262,10 +1262,10 @@ def check_wiki_mirrors():
                 ("default", verified), ("unverified", unverified)])), \
             patch.object(wiki, "_open", side_effect=ssl.SSLError("bad certificate")) as opened:
         try:
-            wiki._http_get(urls[1], allow_unverified=False)
+            wiki._http_get(urls[1])
         except ssl.SSLError:
             pass
-        check("mirror TLS failure never falls back to an unverified connection",
+        check("TLS failure never falls back to or reuses an unverified context",
               opened.call_count == 1 and opened.call_args.args[2] is verified)
 
 
@@ -1304,7 +1304,10 @@ def check_wiki_mirrors():
     response = MagicMock()
     response.__enter__.return_value = response
     response.headers = headers
-    with patch.object(wiki.urllib.request, "urlopen", return_value=response):
+    html_opener = MagicMock()
+    html_opener.open.return_value = response
+    with patch.object(wiki.urllib.request, "urlopen", return_value=response), \
+            patch.object(wiki.urllib.request, "build_opener", return_value=html_opener):
         try:
             wiki._open(request, 3, verified, raw_markdown=True)
             check("HTML MIME is rejected even without HTML wrapper tags", False)
@@ -1375,9 +1378,13 @@ def check_wiki_transport():
     finally:
         wiki_mod._open = real_open
 
-    kinds = [kind for kind, _ in wiki_mod._candidate_contexts()]
-    check("an unverified context is always the last resort",
-          kinds and kinds[-1] == "unverified", kinds)
+    import ssl
+    candidates = list(wiki_mod._candidate_contexts())
+    kinds = [kind for kind, _ in candidates]
+    check("only verified TLS contexts are offered",
+          len(kinds) >= 1 and "unverified" not in kinds
+          and all(ctx.verify_mode == ssl.CERT_REQUIRED and ctx.check_hostname
+                  for _, ctx in candidates), kinds)
 
 
 def check_wiki_tls():
@@ -1402,10 +1409,13 @@ def check_wiki_tls():
           not wiki._is_tls_error(urllib.error.URLError(OSError("unreachable"))))
     check("a timeout does not", not wiki._is_tls_error(TimeoutError()))
 
-    kinds = [kind for kind, _ in wiki._candidate_contexts()]
-    check("more than one CA source is tried", len(kinds) > 1, kinds)
-    check("an unverified attempt is the last resort, never the first",
-          kinds[-1] == "unverified" and kinds[0] != "unverified", kinds)
+    candidates = list(wiki._candidate_contexts())
+    kinds = [kind for kind, _ in candidates]
+    check("at least one verified CA source is available", len(kinds) >= 1, kinds)
+    check("unverified TLS contexts are never offered",
+          "unverified" not in kinds
+          and all(ctx.verify_mode == ssl.CERT_REQUIRED and ctx.check_hostname
+                  for _, ctx in candidates), kinds)
 
 
 def check_version_pin():
@@ -2245,6 +2255,22 @@ def check_option_validation():
         bad = [f"{s}.{k}={v}" for s, k, v in changes
                if not (schema_option(s, k) and valid(schema_option(s, k), v))]
         check(f"every key the {name} preset writes is accepted", not bad, bad)
+
+    # [CD-10] Reject control-character INI injection in string options and
+    # non-finite floats (NaN/Inf) in both bounded and unbounded float options.
+    dll_path = SCHEMA[("Libraries", "OptiDllPath")]
+    check("normal string option values remain accepted",
+          valid(dll_path, "auto") and valid(dll_path, "C:\\Games\\OptiScaler.dll"))
+    for bad_str in ("abc\n[Plugins]\nLoadAsiPlugins=true", "abc\rdef", "abc\x00def"):
+        check(f"string option rejects control chars {bad_str!r}", not valid(dll_path, bad_str))
+
+    bounded_float = SCHEMA[("FSRFG", "FPTVarianceFactor")]
+    unbounded_float = SCHEMA[("FSRFG", "FPTSafetyMarginInMs")]
+    check("finite float values remain accepted",
+          valid(bounded_float, "0.5") and valid(unbounded_float, "1.5"))
+    for non_finite in ("nan", "NaN", "inf", "-inf"):
+        check(f"bounded float rejects {non_finite!r}", not valid(bounded_float, non_finite))
+        check(f"unbounded float rejects {non_finite!r}", not valid(unbounded_float, non_finite))
 
 
 def check_live_bridge_contract():
