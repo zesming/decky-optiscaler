@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- Synced upstream PR #10 (released upstream as `0.0.7.2-testing`): installing no longer fails in games that ship their own `licenses/` folder, such as *Trails in the Sky 1st Chapter*. OptiScaler's `Licenses/` documentation folder is no longer copied into game folders; it still ships inside the plugin, and games set up with an earlier version still have those files removed cleanly on uninstall or reinstall.
+
 ## [0.0.9] - 2026-11-17
 
 - In this fork, retry failed game-list updates through two public Wiki raw-file proxies. Reject invalid responses, keep the last good list when all sources fail, and use shorter per-source timeouts.
@@ -8,7 +14,7 @@
 
 ## [0.0.8] - 2026-11-17
 
-The first formal 0.0.8 release bundles the complete official OptiScaler 0.9.5 package.
+The first formal 0.0.8 release bundles the complete official OptiScaler 0.9.5 package (released upstream as `0.0.7.1-testing`).
 
 ### Added
 
