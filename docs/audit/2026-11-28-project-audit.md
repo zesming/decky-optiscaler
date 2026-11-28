@@ -2,7 +2,7 @@
 
 - 日期：2026-11-28
 - 审查版本：`main@401feef`（完整哈希 `401feefc82be00c1797f6db2a90c6d7d72567b3a`，已于本地合并上游 `danielcamilo1/decky-optiscaler` PR #10 跳过 `Licenses/` 修复）
-- PR/MR：未提交（经用户确认暂保留本地 `audit/2026-11-28` 分支与报告）
+- PR/MR：https://github.com/zesming/decky-optiscaler/pull/4
 - 审查维度与范围：产品逻辑与用户文档 / UI 与交互（重点） / 代码实现与工程文档 / 测试；全量审查
 - 审查手段：全量静态源码阅读 + 全量后端/前端 harness/打包基线验证 + 只读 Python 探针复验 + 两轮独立 Verifier 质证（本机为 macOS，无真实 SteamOS / Steam Deck Gaming Mode CEF 运行环境，UI 视觉与手柄导航未实机运行）
 - 内部评审：2 轮，整条驳回 0 条（局部子项驳回 4 处），经用户答复定案 5 条业务项（+ 1 条交付方式确认），仍需决策 0 条（其中未充分质证 0 条）
