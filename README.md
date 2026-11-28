@@ -18,7 +18,7 @@ Each topic has one authoritative guide:
 - **[Native live control and recovery](docs/live-control.md)** — adding/upgrading the bridge in **Setup → Manual setup → Live in-game control**, live connection/result semantics, automatic upgrades, **Restore previous install**, and **Remove**.
 - **[Phantom Blade Zero setup](docs/phantom-blade-zero.md)** — PBZ executable folder (`PBZ/platform/steam`), 100% output scale, wiki identity rules, and pinned sources.
 
-Global plugin preferences and compatibility-list controls live under the main page's **Plugin Settings** tab (distinct from each game's **Settings** tab).
+Global plugin preferences (including automatic Simplified Chinese `zh-CN` / English language detection and manual override) and compatibility-list controls live under the main page's **Plugin Settings** tab (distinct from each game's **Settings** tab).
 
 ## Install and recover
 
@@ -61,6 +61,7 @@ HARNESS=launch-options.tsx node testharness/build-and-run.mjs
 HARNESS=recovery-ui.tsx node testharness/build-and-run.mjs
 HARNESS=auto-upgrade.tsx node testharness/build-and-run.mjs
 HARNESS=ui-flows.tsx node testharness/build-and-run.mjs
+HARNESS=i18n.tsx node testharness/build-and-run.mjs
 python3 scripts/package.py
 python3 scripts/verify_package.py 'out/Decky OptiScaler.zip'
 ```

@@ -1,9 +1,10 @@
 import { ButtonItem, Field, PanelSection, PanelSectionRow } from "@decky/ui";
 import { useEffect, useState } from "react";
 import { getLiveLog, installLive } from "../api";
+import { useI18n } from "../i18n";
 import { hasVerifiedLiveRuntime, liveStatusMessage } from "../liveControl";
 import type { LiveStatus } from "../types";
-import { Mono, Notice } from "./Common";
+import { Notice } from "./Common";
 import { LiveTelemetryList } from "./LiveStats";
 
 interface Props {
@@ -23,6 +24,7 @@ interface Props {
  * upscaler change while playing instead of on the next launch.
  */
 export function LivePanel({ targetDir, status, running = false, onBeforeMutation, onChanged }: Props) {
+  const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [log, setLog] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -35,10 +37,10 @@ export function LivePanel({ targetDir, status, running = false, onBeforeMutation
 
   if (!status) {
     return (
-      <PanelSection title="Live in-game control">
+      <PanelSection title={t("Live in-game control")}>
         <PanelSectionRow>
-          <Notice tone="info" title="Waiting for live status">
-            Waiting for live-control status from this game.
+          <Notice tone="info" title={t("Waiting for live status")}>
+            {t("Waiting for live-control status from this game.")}
           </Notice>
         </PanelSectionRow>
       </PanelSection>
@@ -54,16 +56,16 @@ export function LivePanel({ targetDir, status, running = false, onBeforeMutation
   );
 
   return (
-    <PanelSection title="Live in-game control">
+    <PanelSection title={t("Live in-game control")}>
       {error ? (
         <PanelSectionRow>
-          <Notice tone="error" title="Live control action failed">{error}</Notice>
+          <Notice tone="error" title={t("Live control action failed")}>{error}</Notice>
         </PanelSectionRow>
       ) : null}
       {restartNeeded ? (
         <PanelSectionRow>
-          <Notice tone="info" title="Start the game to activate live control">
-            Installed — start the game to activate live control.
+          <Notice tone="info" title={t("Start the game to activate live control")}>
+            {t("Installed — start the game to activate live control.")}
           </Notice>
         </PanelSectionRow>
       ) : null}
@@ -80,9 +82,10 @@ export function LivePanel({ targetDir, status, running = false, onBeforeMutation
           nothing is reading — which is exactly how it failed silently before. */}
       {status.dir_matches === false ? (
         <PanelSectionRow>
-          <Notice tone="warn" title="Reporting from a different folder">
-            Plugin is writing to <Mono>{status.dir}</Mono> instead of this folder. Reinstall live
-            control below.
+          <Notice tone="warn" title={t("Reporting from a different folder")}>
+            {t("Plugin is writing to {dir} instead of this folder. Reinstall live control below.", {
+              dir: status.dir ?? "",
+            })}
           </Notice>
         </PanelSectionRow>
       ) : null}
@@ -101,7 +104,7 @@ export function LivePanel({ targetDir, status, running = false, onBeforeMutation
                 await onBeforeMutation?.();
                 const result = await installLive(targetDir);
                 if (!result.ok) {
-                  setError(result.error ?? "Could not install live control.");
+                  setError(result.error ?? t("Could not install live control."));
                   return;
                 }
                 setRestartNeeded(true);
@@ -113,14 +116,14 @@ export function LivePanel({ targetDir, status, running = false, onBeforeMutation
               }
             }}
           >
-            {status.asi_installed ? "Reinstall live control" : "Add live control"}
+            {status.asi_installed ? t("Reinstall live control") : t("Add live control")}
           </ButtonItem>
         </PanelSectionRow>
       ) : null}
       {status.can_install === true && !status.attached && gameRunning ? (
         <PanelSectionRow>
-          <Notice tone="info" title="Close the game before repairing live control">
-            Stop the game before adding or reinstalling the live module.
+          <Notice tone="info" title={t("Close the game before repairing live control")}>
+            {t("Stop the game before adding or reinstalling the live module.")}
           </Notice>
         </PanelSectionRow>
       ) : null}
@@ -142,17 +145,17 @@ export function LivePanel({ targetDir, status, running = false, onBeforeMutation
               }
             }}
           >
-            {log ? "Refresh diagnostics" : "Show diagnostics"}
+            {log ? t("Refresh diagnostics") : t("Show diagnostics")}
           </ButtonItem>
         </PanelSectionRow>
       ) : null}
 
       {log ? (
         <PanelSectionRow>
-          <Field label="Plugin log" bottomSeparator="none">
+          <Field label={t("Plugin log")} bottomSeparator="none">
             <div style={{ fontSize: "11px", opacity: 0.8, maxHeight: "160px", overflowY: "auto" }}>
               {log.length === 0 ? (
-                <div>No log yet — it is written the first time the game runs.</div>
+                <div>{t("No log yet — it is written the first time the game runs.")}</div>
               ) : (
                 log.map((line, index) => <div key={index}>{line}</div>)
               )}

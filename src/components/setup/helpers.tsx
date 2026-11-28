@@ -1,10 +1,11 @@
 import { DialogButton, Field, Focusable, PanelSection, PanelSectionRow } from "@decky/ui";
 import type { ReactNode } from "react";
 import { FaCheck } from "react-icons/fa";
+import { t as translate, useI18n } from "../../i18n";
 import { liveStatusMessage } from "../../liveControl";
 import type { AutoPlan, LiveStatus, PlannedReframework, Recommendation } from "../../types";
 import { stripWikiMarkup } from "../../utils/format";
-import { Mono, Notice, Pill } from "../Common";
+import { Notice, Pill } from "../Common";
 
 /** Shared badge & status colors aligned with Common.tsx semantic tones. */
 export const BADGE_COLORS = {
@@ -76,11 +77,21 @@ export function settingsSummary(plan: AutoPlan) {
 export function reframeworkSummary(ref: PlannedReframework) {
   const build =
     ref.variant === "pd-upscaler"
-      ? "the pd-upscaler build for this game"
-      : "praydog's nightly build";
-  if (ref.automatic) return `Downloads ${build} and puts ${ref.dll} next to the executable.`;
-  const why = ref.reason ?? "it cannot be downloaded from here";
-  return `${why.charAt(0).toUpperCase()}${why.slice(1)} — get ${build} from ${ref.page}, and put ${ref.dll} next to the executable yourself.`;
+      ? translate("the pd-upscaler build for this game")
+      : translate("praydog's nightly build");
+  if (ref.automatic) {
+    return translate("Downloads {build} and puts {dll} next to the executable.", {
+      build,
+      dll: ref.dll,
+    });
+  }
+  const why = ref.reason ?? translate("it cannot be downloaded from here");
+  return translate("{why} — get {build} from {page}, and put {dll} next to the executable yourself.", {
+    why: `${why.charAt(0).toUpperCase()}${why.slice(1)}`,
+    build,
+    page: ref.page,
+    dll: ref.dll,
+  });
 }
 
 /**
@@ -96,34 +107,33 @@ export function WikiTrouble({
   busy: boolean;
   onRetry: () => void;
 }>) {
+  const { t } = useI18n();
   const unreachable = recommendation !== null && !recommendation.list_available;
   if (!unreachable) {
     return (
-      <Notice tone="warn" title="No wiki entry matched this game">
-        OptiScaler still works with most DLSS/FSR2+/XeSS games. Use Manual setup (
-        <Mono>dxgi.dll</Mono> is usual) or search the wiki list.
+      <Notice tone="warn" title={t("No wiki entry matched this game")}>
+        {t(
+          "OptiScaler still works with most DLSS/FSR2+/XeSS games. Use Manual setup (dxgi.dll is usual) or search the wiki list.",
+        )}
       </Notice>
     );
   }
   return (
     <>
-      <Notice tone="error" title="The compatibility list could not be downloaded">
-        This is not the same as your game being missing — the wiki could not be checked.{" "}
-        {recommendation?.list_meta?.error ? (
-          <Mono>{recommendation.list_meta.error}</Mono>
-        ) : (
-          "Wiki unreachable."
-        )}{" "}
-        Check network and try again, or use Manual setup.
+      <Notice tone="error" title={t("The compatibility list could not be downloaded")}>
+        {t(
+          "This is not the same as your game being missing — the wiki could not be checked. {error} Check network and try again, or use Manual setup.",
+          { error: recommendation?.list_meta?.error ?? t("Wiki unreachable.") },
+        )}
       </Notice>
       <Focusable style={{ display: "flex", marginTop: "6px" }}>
         <DialogButton
           disabled={busy}
           onClick={onRetry}
-          onOKActionDescription="Download the compatibility list again"
+          onOKActionDescription={t("Download the compatibility list again")}
           style={{ flexGrow: 1 }}
         >
-          {busy ? "Trying…" : "Try again"}
+          {busy ? t("Trying…") : t("Try again")}
         </DialogButton>
       </Focusable>
     </>
@@ -197,6 +207,7 @@ export function PlanRequirements({
   recommendation: Recommendation | null;
   installed: boolean;
 }>) {
+  const { t } = useI18n();
   const knownIssuesRaw = recommendation?.detail?.["Known Issues"];
   const knownIssues =
     knownIssuesRaw && knownIssuesRaw.trim() !== "-" ? stripWikiMarkup(knownIssuesRaw) : null;
@@ -224,55 +235,57 @@ export function PlanRequirements({
   }
 
   return (
-    <PanelSection title="Requirements and notes">
+    <PanelSection title={t("Requirements and notes")}>
       {plan.required_version || plan.required_target ? (
         <PanelSectionRow>
-          <Notice tone="info" title="Runtime requirement">
+          <Notice tone="info" title={t("Runtime requirement")}>
             {plan.required_version
-              ? `OptiScaler ${plan.required_version} or newer`
-              : "A supported OptiScaler runtime"}
-            {plan.required_target ? ` · required game folder: ${plan.required_target}` : ""}
+              ? t("OptiScaler {version} or newer", { version: plan.required_version })
+              : t("A supported OptiScaler runtime")}
+            {plan.required_target
+              ? t(" · required game folder: {target}", { target: plan.required_target })
+              : ""}
           </Notice>
         </PanelSectionRow>
       ) : null}
       {showRuntimeBlocked ? (
         <PanelSectionRow>
-          <Notice tone="error" title="Automatic setup is blocked">
-            {plan.blocked_reason ?? "The bundled runtime does not meet this game's requirement."}
+          <Notice tone="error" title={t("Automatic setup is blocked")}>
+            {plan.blocked_reason ?? t("The bundled runtime does not meet this game's requirement.")}
           </Notice>
         </PanelSectionRow>
       ) : null}
       {steps.map((step, index) => (
         <PanelSectionRow key={`manual-${index}`}>
-          <Notice tone="warn" title={index === 0 ? "Required manual steps" : undefined}>
+          <Notice tone="warn" title={index === 0 ? t("Required manual steps") : undefined}>
             {stripWikiMarkup(step)}
           </Notice>
         </PanelSectionRow>
       ))}
       {wikiNotes ? (
         <PanelSectionRow>
-          <Notice tone="info" title="Wiki notes">
+          <Notice tone="info" title={t("Wiki notes")}>
             {wikiNotes}
           </Notice>
         </PanelSectionRow>
       ) : null}
       {hasKnownIssues && knownIssues ? (
         <PanelSectionRow>
-          <Notice tone="warn" title="Known issues">
+          <Notice tone="warn" title={t("Known issues")}>
             {knownIssues}
           </Notice>
         </PanelSectionRow>
       ) : null}
       {warnings.map((warning, index) => (
         <PanelSectionRow key={`warning-${index}`}>
-          <Notice tone="warn" title="Setup warning">
+          <Notice tone="warn" title={t("Setup warning")}>
             {stripWikiMarkup(warning)}
           </Notice>
         </PanelSectionRow>
       ))}
       {unresolved.map((item, index) => (
         <PanelSectionRow key={`unresolved-${index}`}>
-          <Notice tone="warn" title="Manual setting needed">
+          <Notice tone="warn" title={t("Manual setting needed")}>
             {stripWikiMarkup(item.text)}
             {item.source ? ` · ${stripWikiMarkup(item.source)}` : ""}
           </Notice>
@@ -292,6 +305,7 @@ export function PluginStep({
   wanted,
   present,
 }: Readonly<{ wanted: PlannedReframework; present: boolean }>) {
+  const { t } = useI18n();
   if (!wanted.plugin) return null;
   if (!present) {
     return (
@@ -300,14 +314,18 @@ export function PluginStep({
           tone="warn"
           title={
             <StepLabel>
-              Add <Mono>{wanted.plugin}</Mono> yourself
+              {t("Add {plugin} yourself", { plugin: wanted.plugin })}
             </StepLabel>
           }
         >
-          This game will not upscale yet: <Mono>{wanted.plugin}</Mono> ({wanted.plugin_name}) is
-          behind a Nexus Mods login and must be downloaded from <Mono>{wanted.plugin_url}</Mono>{" "}
-          into the game folder. Until then, the panel will connect and report normally while
-          nothing on screen changes.
+          {t(
+            "This game will not upscale yet: {plugin} ({name}) is behind a Nexus Mods login and must be downloaded from {url} into the game folder. Until then, the panel will connect and report normally while nothing on screen changes.",
+            {
+              plugin: wanted.plugin,
+              name: wanted.plugin_name ?? "",
+              url: wanted.plugin_url ?? "",
+            },
+          )}
         </Notice>
       </PanelSectionRow>
     );
@@ -317,16 +335,18 @@ export function PluginStep({
       <Field
         label={
           <StepLabel done>
-            <Mono>{wanted.plugin}</Mono> is there
+            {t("{plugin} is there", { plugin: wanted.plugin })}
           </StepLabel>
         }
-        description={`From ${wanted.plugin_name}. Nothing else to do for this step.`}
+        description={t("From {name}. Nothing else to do for this step.", {
+          name: wanted.plugin_name ?? "",
+        })}
         bottomSeparator="standard"
         childrenLayout="inline"
         childrenContainerWidth="min"
         focusable
       >
-        <Pill color={BADGE_COLORS.success}>done</Pill>
+        <Pill color={BADGE_COLORS.success}>{t("done")}</Pill>
       </Field>
     </PanelSectionRow>
   );
@@ -336,14 +356,17 @@ export function PluginStep({
  * What the plan will do to the overlay's shortcut key, said out loud.
  */
 export function HotkeyNote({ plan }: Readonly<{ plan: AutoPlan }>) {
+  const { t } = useI18n();
   const hotkey = plan.hotkey;
   if (!hotkey) return null;
+  const key = hotkey.name ?? hotkey.value;
   return (
     <PanelSectionRow>
-      <Notice tone="info" title="The overlay opens on a different key">
-        Overlay key moves to <Mono>{hotkey.name ?? hotkey.value}</Mono>
-        {plan.reframework ? " (avoids REFramework Insert conflict)" : ""}. Press{" "}
-        <Mono>{hotkey.name ?? hotkey.value}</Mono> in game, not Insert.
+      <Notice tone="info" title={t("The overlay opens on a different key")}>
+        {t("Overlay key moves to {key}{reason}. Press {key} in game, not Insert.", {
+          key,
+          reason: plan.reframework ? t(" (avoids REFramework Insert conflict)") : "",
+        })}
       </Notice>
     </PanelSectionRow>
   );
@@ -362,12 +385,13 @@ export function FoldRows({
   onManual: () => void;
   onLogs: () => void;
 }>) {
+  const { t } = useI18n();
   return (
     <PanelSection>
       <PanelSectionRow>
         <Field
-          label="Manual setup"
-          description="File name, folder, OptiPatcher, FSR 4 files, launch options."
+          label={t("Manual setup")}
+          description={t("File name, folder, OptiPatcher, FSR 4 files, launch options.")}
           onClick={onManual}
           onActivate={onManual}
           focusable
@@ -380,11 +404,11 @@ export function FoldRows({
       </PanelSectionRow>
       <PanelSectionRow>
         <Field
-          label="Logs"
+          label={t("Logs")}
           description={
             installed
               ? logSummary
-              : "What OptiScaler loaded, the GPU it found, and any errors."
+              : t("What OptiScaler loaded, the GPU it found, and any errors.")
           }
           onClick={onLogs}
           onActivate={onLogs}
@@ -393,7 +417,7 @@ export function FoldRows({
           childrenLayout="inline"
           childrenContainerWidth="min"
         >
-          {installed ? logPill : <Pill>no log yet</Pill>}
+          {installed ? logPill : <Pill>{t("no log yet")}</Pill>}
         </Field>
       </PanelSectionRow>
     </PanelSection>

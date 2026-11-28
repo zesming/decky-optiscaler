@@ -1,6 +1,7 @@
 import { ButtonItem, PanelSection, PanelSectionRow, ToggleField } from "@decky/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clearLog, getMonitor, setLogging } from "../api";
+import { useI18n } from "../i18n";
 import type { MonitorReport } from "../types";
 import { KeyValue, Mono, Notice, Pill, TONE_COLORS } from "./Common";
 
@@ -28,6 +29,7 @@ export function MonitorTab({
   onBeforeMutation?: () => Promise<void> | void;
   onNeedsRestart: () => Promise<void> | void;
 }) {
+  const { t } = useI18n();
   const [report, setReport] = useState<MonitorReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -86,20 +88,20 @@ export function MonitorTab({
 
   if (!report) {
     return (
-      <PanelSection title="Monitoring">
+      <PanelSection title={t("Monitoring")}>
         <PanelSectionRow>
           {loading ? (
-            <Notice tone="info">Reading OptiScaler log…</Notice>
+            <Notice tone="info">{t("Reading OptiScaler log…")}</Notice>
           ) : error ? (
-            <Notice tone="error" title="Could not read OptiScaler log">{error}</Notice>
+            <Notice tone="error" title={t("Could not read OptiScaler log")}>{error}</Notice>
           ) : (
-            <Notice tone="info">No OptiScaler log is available yet.</Notice>
+            <Notice tone="info">{t("No OptiScaler log is available yet.")}</Notice>
           )}
         </PanelSectionRow>
         {!loading ? (
           <PanelSectionRow>
             <ButtonItem layout="below" disabled={busy} onClick={() => void refresh(false)}>
-              Try again
+              {t("Try again")}
             </ButtonItem>
           </PanelSectionRow>
         ) : null}
@@ -114,7 +116,7 @@ export function MonitorTab({
     try {
       await onBeforeMutation?.();
       const result = await setLogging(targetDir, checked);
-      if (!result.ok) throw new Error(result.error ?? "Could not update logging.");
+      if (!result.ok) throw new Error(result.error ?? t("Could not update logging."));
       await refresh(false);
       await onNeedsRestart();
     } catch (exc) {
@@ -130,7 +132,7 @@ export function MonitorTab({
     setError(null);
     try {
       const result = await clearLog(targetDir);
-      if (!result.ok) throw new Error(result.error ?? "Could not clear the log.");
+      if (!result.ok) throw new Error(result.error ?? t("Could not clear the log."));
       await refresh(false);
     } catch (exc) {
       if (mountedRef.current) setError(String(exc));
@@ -146,26 +148,26 @@ export function MonitorTab({
   return (
     <>
       {error ? (
-        <PanelSection title="Monitoring">
+        <PanelSection title={t("Monitoring")}>
           <PanelSectionRow>
-            <Notice tone="error" title="Monitoring action failed">{error}</Notice>
+            <Notice tone="error" title={t("Monitoring action failed")}>{error}</Notice>
           </PanelSectionRow>
           <PanelSectionRow>
             <ButtonItem layout="below" disabled={busy} onClick={() => void refresh(false)}>
-              Refresh log
+              {t("Refresh log")}
             </ButtonItem>
           </PanelSectionRow>
         </PanelSection>
       ) : null}
 
-      <PanelSection title="Monitoring">
+      <PanelSection title={t("Monitoring")}>
         <PanelSectionRow>
           <ToggleField
-            label="Write OptiScaler log"
+            label={t("Write OptiScaler log")}
             description={
               readOnly
-                ? "Upgrade runtime in Setup before changing."
-                : "Writes OptiScaler.log on next game launch."
+                ? t("Upgrade runtime in Setup before changing.")
+                : t("Writes OptiScaler.log on next game launch.")
             }
             checked={loggingOn}
             disabled={busy || readOnly}
@@ -176,10 +178,10 @@ export function MonitorTab({
 
         {!report.log_present ? (
           <PanelSectionRow>
-            <Notice tone="warn" title="No log yet">
+            <Notice tone="warn" title={t("No log yet")}>
               {loggingOn
-                ? "Logging is on — launch the game once to populate details."
-                : "Turn on logging above, then launch the game."}
+                ? t("Logging is on — launch the game once to populate details.")
+                : t("Turn on logging above, then launch the game.")}
             </Notice>
           </PanelSectionRow>
         ) : null}
@@ -187,26 +189,26 @@ export function MonitorTab({
 
       {report.log_present ? (
         <>
-          <PanelSection title="Detected at Runtime">
+          <PanelSection title={t("Detected at Runtime")}>
             <PanelSectionRow>
               <div style={{ padding: "2px 0" }}>
-                <KeyValue label="Upscaler in use" value={state.upscaler ?? "—"} />
+                <KeyValue label={t("Upscaler in use")} value={state.upscaler ?? "—"} />
                 <KeyValue
-                  label="Frame generation"
+                  label={t("Frame generation")}
                   value={
                     report.frame_generation.length > 0
                       ? report.frame_generation.join(", ")
-                      : "none detected"
+                      : t("none detected")
                   }
                 />
-                <KeyValue label="Loaded as" value={state.proxy ? <Mono>{state.proxy}</Mono> : "—"} />
-                <KeyValue label="GPU" value={state.gpu ?? "—"} />
-                <KeyValue label="Game" value={state.game_name ?? "—"} />
-                <KeyValue label="Executable" value={state.game_exe ? <Mono>{state.game_exe}</Mono> : "—"} />
-                <KeyValue label="Game version" value={state.game_version ?? "—"} />
-                <KeyValue label="Wine/Proton" value={state.wine ?? "—"} />
+                <KeyValue label={t("Loaded as")} value={state.proxy ? <Mono>{state.proxy}</Mono> : "—"} />
+                <KeyValue label={t("GPU")} value={state.gpu ?? "—"} />
+                <KeyValue label={t("Game")} value={state.game_name ?? "—"} />
+                <KeyValue label={t("Executable")} value={state.game_exe ? <Mono>{state.game_exe}</Mono> : "—"} />
+                <KeyValue label={t("Game version")} value={state.game_version ?? "—"} />
+                <KeyValue label={t("Wine/Proton")} value={state.wine ?? "—"} />
                 <KeyValue
-                  label="Log updated"
+                  label={t("Log updated")}
                   value={
                     report.log_modified
                       ? new Date(report.log_modified * 1000).toLocaleTimeString()
@@ -217,7 +219,7 @@ export function MonitorTab({
             </PanelSectionRow>
           </PanelSection>
 
-          <PanelSection title="Configured (next launch)">
+          <PanelSection title={t("Configured (next launch)")}>
             <PanelSectionRow>
               <div style={{ padding: "2px 0" }}>
                 {Object.entries(report.configured ?? {}).map(([key, value]) => (
@@ -227,7 +229,7 @@ export function MonitorTab({
             </PanelSectionRow>
           </PanelSection>
 
-          <PanelSection title="Log Health">
+          <PanelSection title={t("Log Health")}>
             <PanelSectionRow>
               <div style={{ padding: "4px 0" }}>
                 {Object.entries(report.counts ?? {})
@@ -238,14 +240,17 @@ export function MonitorTab({
                     </Pill>
                   ))}
                 <div style={{ fontSize: "12px", opacity: 0.6, marginTop: "6px" }}>
-                  {(report.log_size / 1024).toFixed(0)} KB · {report.total_lines ?? 0} lines read
+                  {t("{kb} KB · {lines} lines read", {
+                    kb: (report.log_size / 1024).toFixed(0),
+                    lines: report.total_lines ?? 0,
+                  })}
                 </div>
               </div>
             </PanelSectionRow>
           </PanelSection>
 
           {(report.hints ?? []).length > 0 ? (
-            <PanelSection title="What the log is telling you">
+            <PanelSection title={t("What the log is telling you")}>
               {report.hints.map((hint, index) => (
                 <PanelSectionRow key={index}>
                   <Notice tone="warn">{hint}</Notice>
@@ -255,14 +260,14 @@ export function MonitorTab({
           ) : null}
 
           {problems.length > 0 ? (
-            <PanelSection title="Warnings & Errors">
+            <PanelSection title={t("Warnings & Errors")}>
               <PanelSectionRow>
                 <LogList entries={problems} />
               </PanelSectionRow>
             </PanelSection>
           ) : null}
 
-          <PanelSection title="Recent Log">
+          <PanelSection title={t("Recent Log")}>
             <PanelSectionRow>
               <LogList entries={(report.recent ?? []).slice(-40)} />
             </PanelSectionRow>
@@ -272,7 +277,7 @@ export function MonitorTab({
                 disabled={busy}
                 onClick={() => void runClear()}
               >
-                Clear log file
+                {t("Clear log file")}
               </ButtonItem>
             </PanelSectionRow>
           </PanelSection>
@@ -283,6 +288,7 @@ export function MonitorTab({
 }
 
 function LogList({ entries }: { entries: MonitorReport["recent"] }) {
+  const { t } = useI18n();
   return (
     <div
       style={{
@@ -297,7 +303,7 @@ function LogList({ entries }: { entries: MonitorReport["recent"] }) {
       }}
     >
       {entries.length === 0 ? (
-        <div style={{ opacity: 0.5 }}>Nothing logged.</div>
+        <div style={{ opacity: 0.5 }}>{t("Nothing logged.")}</div>
       ) : (
         entries.map((entry, index) => (
           <div key={index} style={{ color: LEVEL_COLORS[entry.level] ?? "#c8d3dd" }}>

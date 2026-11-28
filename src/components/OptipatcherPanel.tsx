@@ -1,6 +1,7 @@
 import { PanelSection, PanelSectionRow, ToggleField } from "@decky/ui";
 import { useCallback, useEffect, useState } from "react";
 import { getOptipatcherStatus, installOptipatcher } from "../api";
+import { useI18n } from "../i18n";
 import type { OptipatcherStatus } from "../types";
 import { Notice } from "./Common";
 
@@ -25,6 +26,7 @@ export function OptipatcherPanel({
   onBeforeMutation?: () => Promise<void> | void;
   onChanged?: () => Promise<void> | void;
 }) {
+  const { t } = useI18n();
   const [status, setStatus] = useState<OptipatcherStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +50,7 @@ export function OptipatcherPanel({
     return (
       <PanelSection title="OptiPatcher">
         <PanelSectionRow>
-          <Notice tone="error" title="Could not check OptiPatcher">
+          <Notice tone="error" title={t("Could not check OptiPatcher")}>
             {error}
           </Notice>
         </PanelSectionRow>
@@ -63,7 +65,7 @@ export function OptipatcherPanel({
     try {
       await onBeforeMutation?.();
       const result = await installOptipatcher(targetDir, enabled);
-      if (!result.ok) setError(result.error ?? "Could not change OptiPatcher");
+      if (!result.ok) setError(result.error ?? t("Could not change OptiPatcher"));
       else await onChanged?.();
       await refresh();
     } catch (exc) {
@@ -74,18 +76,18 @@ export function OptipatcherPanel({
   };
 
   const description = !status.available
-    ? "This build of the plugin does not bundle OptiPatcher."
+    ? t("This build of the plugin does not bundle OptiPatcher.")
     : running
-      ? "Close the game first."
+      ? t("Close the game first.")
       : readOnly
-        ? "Upgrade the OptiScaler runtime in Setup first."
-        : "Exposes a supported game's DLSS and DLSS-FG inputs without GPU spoofing.";
+        ? t("Upgrade the OptiScaler runtime in Setup first.")
+        : t("Exposes a supported game's DLSS and DLSS-FG inputs without GPU spoofing.");
 
   return (
     <PanelSection title="OptiPatcher">
       <PanelSectionRow>
         <ToggleField
-          label="Install OptiPatcher"
+          label={t("Install OptiPatcher")}
           description={description}
           checked={status.installed}
           disabled={busy || !status.available || running || readOnly}
@@ -101,11 +103,11 @@ export function OptipatcherPanel({
       ) : null}
 
       <PanelSectionRow>
-        <Notice tone="info" title={status.installed ? "Installed" : "When to use it"}>
+        <Notice tone="info" title={status.installed ? t("Installed") : t("When to use it")}>
           {status.installed
-            ? "Overlay shows (OP) next to the title with Spoof OFF when active."
-            : "Needed by some games (e.g. RDR2) for DLSS inputs without GPU spoofing; harmless elsewhere."}{" "}
-          Build: {status.version}.
+            ? t("Overlay shows (OP) next to the title with Spoof OFF when active.")
+            : t("Needed by some games (e.g. RDR2) for DLSS inputs without GPU spoofing; harmless elsewhere.")}{" "}
+          {t("Build: {version}.", { version: status.version })}
         </Notice>
       </PanelSectionRow>
     </PanelSection>

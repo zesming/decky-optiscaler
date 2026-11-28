@@ -23,6 +23,7 @@
 import { createRestorePoint, getLaunchOptions, recordLaunchOptions } from "./api";
 import { readLaunchOptions } from "./hooks/useRunningGame";
 import { preferRecentLaunchOptions } from "./launchOptionState";
+import { t } from "./i18n";
 import type { LaunchRecord } from "./types";
 
 /** What to do with the launch options when OptiScaler is removed. */
@@ -571,7 +572,7 @@ export function launchChoices(state: LaunchState): LaunchChoice[] {
     recorded !== null && recorded.trim() !== "" && recorded !== current
       ? [{
           action: "restore",
-          label: "Put back what was there before",
+          label: t("Put back what was there before"),
           description: recorded,
           value: recorded,
         }]
@@ -579,10 +580,10 @@ export function launchChoices(state: LaunchState): LaunchChoice[] {
 
   const keep: LaunchChoice = {
     action: "keep",
-    label: "Leave them as they are",
+    label: t("Leave them as they are"),
     description: current
-      ? `Steam keeps passing: ${current}`
-      : "Nothing in Steam is changed.",
+      ? t("Steam keeps passing: {value}", { value: current })
+      : t("Nothing in Steam is changed."),
     value: null,
   };
 
@@ -600,12 +601,12 @@ export function launchChoices(state: LaunchState): LaunchChoice[] {
   const cleared = known;
   const clear: LaunchChoice = {
     action: "clear",
-    label: cleared === "" ? "Clear the launch options" : "Remove only the OptiScaler override",
+    label: cleared === "" ? t("Clear the launch options") : t("Remove only the OptiScaler override"),
     description: cleared === ""
       ? recorded === ""
-        ? "This game had none before OptiScaler was installed."
-        : "Leaves the launch options empty."
-      : `Leaves: ${cleared}`,
+        ? t("This game had none before OptiScaler was installed.")
+        : t("Leaves the launch options empty.")
+      : t("Leaves: {value}", { value: cleared }),
     value: cleared,
   };
 
@@ -699,13 +700,16 @@ export async function preserveExistingInstall(
 ): Promise<{ ok: boolean; error?: string }> {
   const launchOptions = await currentLaunchOptions(appid);
   if (appid && launchOptions === null) {
-    return { ok: false, error: "Steam did not report the current launch options, so the install was left unchanged." };
+    return {
+      ok: false,
+      error: t("Steam did not report the current launch options, so the install was left unchanged."),
+    };
   }
   try {
     const result = await createRestorePoint(targetDir, gamePath, launchOptions);
     return result.ok
       ? result
-      : { ok: false, error: result.error ?? "Could not preserve the current install." };
+      : { ok: false, error: result.error ?? t("Could not preserve the current install.") };
   } catch (exc) {
     return { ok: false, error: String(exc) };
   }

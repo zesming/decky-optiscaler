@@ -163,6 +163,18 @@ class OptiScalerService:
         self.refresh_wiki_if_stale()
 
     # -- status ----------------------------------------------------------
+    @staticmethod
+    def _system_locale():
+        for key in ("LC_ALL", "LC_MESSAGES", "LANG"):
+            raw = (os.environ.get(key) or "").strip()
+            if not raw:
+                continue
+            head = raw.split(".", 1)[0].split("@", 1)[0].strip().lower()
+            if head in ("", "c", "posix"):
+                continue
+            return raw
+        return None
+
     async def get_status(self):
         status = self.payload.status()
         status["optiscaler_version"] = OPTISCALER_VERSION
@@ -170,6 +182,7 @@ class OptiScalerService:
         status["default_proxy"] = DEFAULT_PROXY
         status["fsr4_default_build"] = constants.FSR4_STEAM_DECK_BUILD_ID
         status["fsr4_community_settings"] = [dict(item) for item in constants.FSR4_COMMUNITY_SETTINGS]
+        status["locale"] = self._system_locale()
         return status
 
     # -- libraries -------------------------------------------------------

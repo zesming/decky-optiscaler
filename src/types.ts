@@ -26,6 +26,7 @@ export interface PayloadStatus {
   default_proxy: string;
   fsr4_default_build?: string;
   fsr4_community_settings?: Record<string, Record<string, string>>;
+  locale?: string | null;
 }
 
 export interface Library {

@@ -6,6 +6,7 @@ import {
   PanelSectionRow,
   showModal,
 } from "@decky/ui";
+import { useI18n } from "../../i18n";
 import type { GameDetail } from "../../types";
 import { Mono, Notice } from "../Common";
 
@@ -36,23 +37,24 @@ function RestoreConfirmModal({
   closeModal?: () => void;
   onConfirm: () => void;
 }>) {
+  const { t } = useI18n();
   return (
     <ConfirmModal
-      strTitle="Restore previous install?"
-      strOKButtonText="Restore"
-      strCancelButtonText="Cancel"
+      strTitle={t("Restore previous install?")}
+      strOKButtonText={t("Restore")}
+      strCancelButtonText={t("Cancel")}
       closeModal={closeModal}
       onOK={onConfirm}
     >
       <div style={{ fontSize: "14px", lineHeight: 1.5 }}>
         <div>
-          This replaces the current OptiScaler files and config with{" "}
+          {t("This replaces the current OptiScaler files and config with ")}
           {version ? (
             <>
               OptiScaler <Mono>{version}</Mono>
             </>
           ) : (
-            "the saved pre-upgrade snapshot"
+            t("the saved pre-upgrade snapshot")
           )}
           .
         </div>
@@ -60,15 +62,15 @@ function RestoreConfirmModal({
           <div style={{ marginTop: "8px" }}>
             {savedLaunchOptions !== null ? (
               <>
-                Steam launch options will be set to:{" "}
+                {t("Steam launch options will be set to:")}{" "}
                 {savedLaunchOptions === "" ? (
-                  <Mono>(empty)</Mono>
+                  <Mono>{t("(empty)")}</Mono>
                 ) : (
                   <Mono>{savedLaunchOptions}</Mono>
                 )}
               </>
             ) : (
-              "This restore point has no saved Steam launch options; Steam will be left unchanged."
+              t("This restore point has no saved Steam launch options; Steam will be left unchanged.")
             )}
           </div>
         ) : null}
@@ -88,24 +90,29 @@ function ApplySavedLaunchConfirmModal({
   closeModal?: () => void;
   onConfirm: () => void;
 }>) {
+  const { t } = useI18n();
   return (
     <ConfirmModal
-      strTitle="Apply saved Steam launch options?"
-      strOKButtonText="Apply"
-      strCancelButtonText="Cancel"
+      strTitle={t("Apply saved Steam launch options?")}
+      strOKButtonText={t("Apply")}
+      strCancelButtonText={t("Cancel")}
       closeModal={closeModal}
       onOK={onConfirm}
     >
       <div style={{ fontSize: "14px", lineHeight: 1.5 }}>
-        <div>This will overwrite this game's current Steam launch options with the value saved in the restore point:</div>
+        <div>
+          {t(
+            "This will overwrite this game's current Steam launch options with the value saved in the restore point:",
+          )}
+        </div>
         <div style={{ margin: "8px 0" }}>
-          {savedLaunchOptions === "" ? <Mono>(empty)</Mono> : <Mono>{savedLaunchOptions}</Mono>}
+          {savedLaunchOptions === "" ? <Mono>{t("(empty)")}</Mono> : <Mono>{savedLaunchOptions}</Mono>}
         </div>
         {currentLaunchOptions !== null ? (
           <div style={{ opacity: 0.8 }}>
-            Current value:{" "}
+            {t("Current value:")}{" "}
             {currentLaunchOptions === "" ? (
-              <Mono>(empty)</Mono>
+              <Mono>{t("(empty)")}</Mono>
             ) : (
               <Mono>{currentLaunchOptions}</Mono>
             )}
@@ -129,6 +136,7 @@ export function RecoverySection({
   onRestore,
   onRetryRestoreLaunchOptions,
 }: Readonly<RecoverySectionProps>) {
+  const { t } = useI18n();
   const rollback = detail.install.rollback;
   if (!onRestore || !rollback?.available) return null;
 
@@ -170,15 +178,15 @@ export function RecoverySection({
   };
 
   return (
-    <PanelSection title="Recovery">
+    <PanelSection title={t("Recovery")}>
       <PanelSectionRow>
-        <Notice tone="info" title="Previous install preserved">
+        <Notice tone="info" title={t("Previous install preserved")}>
           {rollback.version
-            ? `Saved before upgrading from OptiScaler ${rollback.version}. `
-            : "Saved before managed runtime change. "}
-          Kept until you remove OptiScaler
-          {!runtimeCurrent ? "; settings stay read-only until upgraded" : ""}. Restores only files
-          captured at upgrade.
+            ? t("Saved before upgrading from OptiScaler {version}. ", { version: rollback.version })
+            : t("Saved before managed runtime change. ")}
+          {t("Kept until you remove OptiScaler{ro}. Restores only files captured at upgrade.", {
+            ro: !runtimeCurrent ? t("; settings stay read-only until upgraded") : "",
+          })}
         </Notice>
       </PanelSectionRow>
 
@@ -188,10 +196,10 @@ export function RecoverySection({
             <DialogButton
               disabled={restoreBusy}
               onClick={onRetryRestoreLaunchOptions}
-              onOKActionDescription="Retry restoring Steam launch options"
+              onOKActionDescription={t("Retry restoring Steam launch options")}
               style={{ flexGrow: 1 }}
             >
-              Retry launch options
+              {t("Retry launch options")}
             </DialogButton>
           </Focusable>
         </PanelSectionRow>
@@ -200,8 +208,8 @@ export function RecoverySection({
       {showPendingSavedLaunch ? (
         <>
           <PanelSectionRow>
-            <Notice tone="warn" title="The restore point still has saved Steam launch options">
-              If Steam did not accept them after the file restore, you can apply them below.
+            <Notice tone="warn" title={t("The restore point still has saved Steam launch options")}>
+              {t("If Steam did not accept them after the file restore, you can apply them below.")}
             </Notice>
           </PanelSectionRow>
           <PanelSectionRow>
@@ -209,10 +217,10 @@ export function RecoverySection({
               <DialogButton
                 disabled={restoreBusy}
                 onClick={confirmApplySavedLaunch}
-                onOKActionDescription="Apply the launch options saved in the restore point"
+                onOKActionDescription={t("Apply the launch options saved in the restore point")}
                 style={{ flexGrow: 1 }}
               >
-                Apply saved launch options
+                {t("Apply saved launch options")}
               </DialogButton>
             </Focusable>
           </PanelSectionRow>
@@ -224,17 +232,17 @@ export function RecoverySection({
           <DialogButton
             disabled={busy || restoreBusy || running}
             onClick={confirmRestore}
-            onOKActionDescription="Restore the previous OptiScaler install"
+            onOKActionDescription={t("Restore the previous OptiScaler install")}
             style={{ flexGrow: 1 }}
           >
-            {restoreBusy ? "Restoring previous install…" : "Restore previous install"}
+            {restoreBusy ? t("Restoring previous install…") : t("Restore previous install")}
           </DialogButton>
         </Focusable>
       </PanelSectionRow>
 
       {running ? (
         <PanelSectionRow>
-          <Notice tone="warn">Close the game before restoring files.</Notice>
+          <Notice tone="warn">{t("Close the game before restoring files.")}</Notice>
         </PanelSectionRow>
       ) : null}
     </PanelSection>

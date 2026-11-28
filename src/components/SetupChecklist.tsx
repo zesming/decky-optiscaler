@@ -13,6 +13,7 @@ import {
   uninstall,
 } from "../api";
 import { setLaunchOptions } from "../hooks/useRunningGame";
+import { useI18n } from "../i18n";
 import {
   currentLaunchOptions,
   hasLaunchFlags,
@@ -112,6 +113,7 @@ export function SetupChecklist({
   restoreError,
   onRetryRestoreLaunchOptions,
 }: Readonly<Props>) {
+  const { t } = useI18n();
   const installed = Boolean(detail.install.installed);
   const planned = plan?.available ? plan : null;
   const filename = detail.install.filename ?? planned?.filename ?? "dxgi.dll";
@@ -261,8 +263,8 @@ export function SetupChecklist({
     let latest = await currentLaunchOptions(appid);
     if (latest === null) {
       toaster.toast({
-        title: "Could not read Steam launch options",
-        body: "The current value is unknown, so it was left unchanged.",
+        title: t("Could not read Steam launch options"),
+        body: t("The current value is unknown, so it was left unchanged."),
       });
       return false;
     }
@@ -270,16 +272,16 @@ export function SetupChecklist({
       const recorded = await recordPreviousLaunchOptions(appid, recordTarget);
       if (!recorded) {
         toaster.toast({
-          title: "Could not preserve launch options",
-          body: "Steam was not changed.",
+          title: t("Could not preserve launch options"),
+          body: t("Steam was not changed."),
         });
         return false;
       }
       latest = await currentLaunchOptions(appid);
       if (latest === null) {
         toaster.toast({
-          title: "Could not read Steam launch options",
-          body: "Steam was not changed.",
+          title: t("Could not read Steam launch options"),
+          body: t("Steam was not changed."),
         });
         return false;
       }
@@ -295,8 +297,11 @@ export function SetupChecklist({
         );
     if (value === null) {
       toaster.toast({
-        title: "Merge launch options manually",
-        body: `Steam was left unchanged because its shell syntax cannot be merged safely. Required override: ${activeWanted}`,
+        title: t("Merge launch options manually"),
+        body: t(
+          "Steam was left unchanged because its shell syntax cannot be merged safely. Required override: {opt}",
+          { opt: activeWanted },
+        ),
       });
       return false;
     }
@@ -308,14 +313,14 @@ export function SetupChecklist({
       setLaunchReadable(true);
       setLaunchLoaded(true);
       toaster.toast({
-        title: enabled ? "Launch options updated" : "OptiScaler launch options removed",
+        title: enabled ? t("Launch options updated") : t("OptiScaler launch options removed"),
         body: value || detail.name,
       });
       return true;
     }
     toaster.toast({
-      title: "Could not reach Steam",
-      body: "Set the launch options manually.",
+      title: t("Could not reach Steam"),
+      body: t("Set the launch options manually."),
     });
     return false;
   };
@@ -325,8 +330,10 @@ export function SetupChecklist({
     if (!planned || runtimeBlocked || running) return;
     if (requiredTargetMismatch) {
       toaster.toast({
-        title: "Choose the required game folder first",
-        body: `PBZ needs the folder at ${requiredTarget ?? "PBZ/platform/steam"}.`,
+        title: t("Choose the required game folder first"),
+        body: t("PBZ needs the folder at {target}.", {
+          target: requiredTarget ?? "PBZ/platform/steam",
+        }),
       });
       return;
     }
@@ -415,12 +422,12 @@ export function SetupChecklist({
         }
       }
       toaster.toast({
-        title: `${detail.name} is set up`,
-        body: `Installed as ${nextFilename}.`,
+        title: t("{name} is set up", { name: detail.name }),
+        body: t("Installed as {filename}.", { filename: nextFilename }),
       });
       await onChanged();
     } catch (exc) {
-      toaster.toast({ title: "Setup failed", body: String(exc) });
+      toaster.toast({ title: t("Setup failed"), body: String(exc) });
     } finally {
       setBusy(false);
     }
@@ -434,13 +441,13 @@ export function SetupChecklist({
       const folder = detail.path.split("/").filter(Boolean).pop() ?? detail.name;
       const result = await installReframework(detail.target, detail.path, detail.name, [folder]);
       if (result.ok) {
-        toaster.toast({ title: "REFramework installed", body: detail.name });
+        toaster.toast({ title: t("REFramework installed"), body: detail.name });
         await onChanged();
       } else {
-        toaster.toast({ title: "Could not install REFramework", body: String(result.error) });
+        toaster.toast({ title: t("Could not install REFramework"), body: String(result.error) });
       }
     } catch (exc) {
-      toaster.toast({ title: "Could not install REFramework", body: String(exc) });
+      toaster.toast({ title: t("Could not install REFramework"), body: String(exc) });
     } finally {
       setBusy(false);
     }
@@ -454,15 +461,15 @@ export function SetupChecklist({
       const result = await removeReframework(detail.install.path);
       if (result.ok) {
         toaster.toast({
-          title: "REFramework removed",
-          body: "OptiScaler is still installed. Launch the game to see which one it was.",
+          title: t("REFramework removed"),
+          body: t("OptiScaler is still installed. Launch the game to see which one it was."),
         });
         await onChanged();
       } else {
-        toaster.toast({ title: "Could not remove REFramework", body: String(result.error) });
+        toaster.toast({ title: t("Could not remove REFramework"), body: String(result.error) });
       }
     } catch (exc) {
-      toaster.toast({ title: "Could not remove REFramework", body: String(exc) });
+      toaster.toast({ title: t("Could not remove REFramework"), body: String(exc) });
     } finally {
       setBusy(false);
     }
@@ -478,20 +485,20 @@ export function SetupChecklist({
         Boolean(result.meta?.error) || (result as { ok?: boolean }).ok === false;
       toaster.toast({
         title: failed
-          ? "Could not refresh compatibility list"
+          ? t("Could not refresh compatibility list")
           : result.count > 0
-            ? "Compatibility list downloaded"
-            : "Still could not download it",
+            ? t("Compatibility list downloaded")
+            : t("Still could not download it"),
         body: failed
-          ? `${String(result.meta?.error ?? "The wiki could not be reached.")}${
-              result.count > 0 ? ` Using cached list (${result.count} entries).` : ""
+          ? `${String(result.meta?.error ?? t("The wiki could not be reached."))}${
+              result.count > 0 ? ` (${t("{count} entries.", { count: result.count })})` : ""
             }`
           : result.count > 0
-            ? `${result.count} entries.`
-            : "The wiki returned no entries.",
+            ? t("{count} entries.", { count: result.count })
+            : t("The wiki returned no entries."),
       });
     } catch (exc) {
-      toaster.toast({ title: "Still could not download it", body: String(exc) });
+      toaster.toast({ title: t("Still could not download it"), body: String(exc) });
     } finally {
       setBusy(false);
     }
@@ -718,10 +725,10 @@ export function SetupChecklist({
       if (rememberIt) await remember(PREF_REMOVE_LAUNCH, action);
       setRemoveRetry(null);
       setRemoveError(null);
-      toaster.toast({ title: "OptiScaler removed", body: detail.name });
+      toaster.toast({ title: t("OptiScaler removed"), body: detail.name });
       if (appid && desired !== null) {
         toaster.toast({
-          title: desired === "" ? "Launch options cleared" : "Launch options restored",
+          title: desired === "" ? t("Launch options cleared") : t("Launch options restored"),
           body: desired || detail.name,
         });
       }
@@ -742,7 +749,7 @@ export function SetupChecklist({
         }
       }
       toaster.toast({
-        title: filesRemoved ? "OptiScaler removed; refresh failed" : "Uninstall failed",
+        title: filesRemoved ? t("OptiScaler removed; refresh failed") : t("Uninstall failed"),
         body: String(exc),
       });
     } finally {
@@ -788,8 +795,8 @@ export function SetupChecklist({
   const doReset = async () => {
     if (!runtimeCurrent) {
       toaster.toast({
-        title: "Settings are read-only",
-        body: "Upgrade the runtime in Setup first.",
+        title: t("Settings are read-only"),
+        body: t("Upgrade the runtime in Setup first."),
       });
       return;
     }
@@ -799,12 +806,12 @@ export function SetupChecklist({
       const result = await resetConfig(detail.install.path);
       if (result.ok) {
         await onResetConfig();
-        toaster.toast({ title: "Config reset", body: "Stock OptiScaler.ini restored." });
+        toaster.toast({ title: t("Config reset"), body: t("Stock OptiScaler.ini restored.") });
       } else {
-        toaster.toast({ title: "Reset failed", body: String(result.error) });
+        toaster.toast({ title: t("Reset failed"), body: String(result.error) });
       }
     } catch (exc) {
-      toaster.toast({ title: "Reset failed", body: String(exc) });
+      toaster.toast({ title: t("Reset failed"), body: String(exc) });
     } finally {
       setBusy(false);
     }
@@ -813,21 +820,23 @@ export function SetupChecklist({
   const confirmReset = () => {
     if (!runtimeCurrent) {
       toaster.toast({
-        title: "Settings are read-only",
-        body: "Upgrade the runtime in Setup first.",
+        title: t("Settings are read-only"),
+        body: t("Upgrade the runtime in Setup first."),
       });
       return;
     }
     showModal(
       <ConfirmModal
-        strTitle="Reset OptiScaler settings?"
-        strOKButtonText="Reset settings"
-        strCancelButtonText="Cancel"
+        strTitle={t("Reset OptiScaler settings?")}
+        strOKButtonText={t("Reset settings")}
+        strCancelButtonText={t("Cancel")}
         onOK={() => void doReset()}
       >
         <div style={{ fontSize: "14px", lineHeight: 1.5 }}>
-          This overwrites {detail.name}'s OptiScaler.ini with the stock defaults. Any custom
-          upscaler, frame generation, or advanced settings will be cleared.
+          {t(
+            "This overwrites {name}'s OptiScaler.ini with the stock defaults. Any custom upscaler, frame generation, or advanced settings will be cleared.",
+            { name: detail.name },
+          )}
         </div>
       </ConfirmModal>,
     );
@@ -836,18 +845,21 @@ export function SetupChecklist({
   // -- what the log row has to say -----------------------------------------
   const problems = report?.problems?.length ?? 0;
   const logSummary = !report?.log_present
-    ? "No log yet. Turn logging on here and launch the game once."
+    ? t("No log yet. Turn logging on here and launch the game once.")
     : problems > 0
-      ? `${problems} warning${problems === 1 ? "" : "s"} or error${
-          problems === 1 ? "" : "s"
-        } in the log.`
-      : "Nothing wrong in the log.";
+      ? t(
+          problems === 1
+            ? "{count} warning or error in the log."
+            : "{count} warnings or errors in the log.",
+          { count: problems },
+        )
+      : t("Nothing wrong in the log.");
   const logPill = !report?.log_present ? (
-    <Pill>no log yet</Pill>
+    <Pill>{t("no log yet")}</Pill>
   ) : problems > 0 ? (
     <Pill color={BADGE_COLORS.warn}>{problems}</Pill>
   ) : (
-    <Pill color={BADGE_COLORS.success}>no problems</Pill>
+    <Pill color={BADGE_COLORS.success}>{t("no problems")}</Pill>
   );
 
   if (!installed) {

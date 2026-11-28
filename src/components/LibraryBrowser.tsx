@@ -2,6 +2,7 @@ import { ButtonItem, Field, PanelSection, PanelSectionRow } from "@decky/ui";
 import { openFilePicker, toaster } from "@decky/api";
 import { useCallback, useEffect, useState } from "react";
 import { addCustomLibrary, listLibraries, removeCustomLibrary } from "../api";
+import { useI18n } from "../i18n";
 import type { Library } from "../types";
 import { Centered, Mono, Notice, Pill } from "./Common";
 
@@ -19,6 +20,7 @@ const SELECT_FOLDER = 1;
  * the games themselves lives in the games list, not here.
  */
 export function LibraryBrowser() {
+  const { t } = useI18n();
   const [libraries, setLibraries] = useState<Library[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -46,10 +48,10 @@ export function LibraryBrowser() {
       if (!picked?.path) return;
       const result = await addCustomLibrary(picked.path);
       if (result.ok) {
-        toaster.toast({ title: "Library added", body: picked.path });
+        toaster.toast({ title: t("Library added"), body: picked.path });
         await loadLibraries();
       } else {
-        toaster.toast({ title: "Could not add", body: String(result.error) });
+        toaster.toast({ title: t("Could not add"), body: String(result.error) });
       }
     } catch {
       /* the picker was dismissed */
@@ -63,16 +65,16 @@ export function LibraryBrowser() {
     try {
       const result = await removeCustomLibrary(library.path);
       if (result.ok) {
-        toaster.toast({ title: "Library removed", body: library.name });
+        toaster.toast({ title: t("Library removed"), body: library.name });
         await loadLibraries();
       } else {
         toaster.toast({
-          title: "Could not remove",
-          body: String(result.error ?? "Could not remove custom library."),
+          title: t("Could not remove"),
+          body: String(result.error ?? t("Could not remove custom library.")),
         });
       }
     } catch (exc) {
-      toaster.toast({ title: "Could not remove", body: String(exc) });
+      toaster.toast({ title: t("Could not remove"), body: String(exc) });
     } finally {
       setBusy(false);
     }
@@ -80,26 +82,26 @@ export function LibraryBrowser() {
 
   return (
     <>
-      <PanelSection title="Game Libraries">
+      <PanelSection title={t("Game Libraries")}>
         {error ? (
           <>
             <PanelSectionRow>
-              <Notice tone="error" title="Could not read your libraries">
+              <Notice tone="error" title={t("Could not read your libraries")}>
                 {error}
               </Notice>
             </PanelSectionRow>
             <PanelSectionRow>
               <ButtonItem layout="below" disabled={busy} onClick={() => void loadLibraries()}>
-                Try again
+                {t("Try again")}
               </ButtonItem>
             </PanelSectionRow>
           </>
         ) : libraries === null ? (
-          <Centered>Looking for Steam libraries…</Centered>
+          <Centered>{t("Looking for Steam libraries…")}</Centered>
         ) : libraries.length === 0 ? (
           <PanelSectionRow>
-            <Notice tone="warn" title="No libraries found">
-              No Steam library folders were detected. Add a folder manually below.
+            <Notice tone="warn" title={t("No libraries found")}>
+              {t("No Steam library folders were detected. Add a folder manually below.")}
             </Notice>
           </PanelSectionRow>
         ) : (
@@ -108,7 +110,7 @@ export function LibraryBrowser() {
               <Field
                 label={library.name}
                 description={
-                  library.available ? <Mono>{library.path}</Mono> : "Folder is missing right now"
+                  library.available ? <Mono>{library.path}</Mono> : t("Folder is missing right now")
                 }
                 focusable
                 bottomSeparator="standard"
@@ -116,7 +118,7 @@ export function LibraryBrowser() {
                 childrenContainerWidth="min"
               >
                 <span>
-                  {library.source === "custom" ? <Pill>custom</Pill> : null}
+                  {library.source === "custom" ? <Pill>{t("custom")}</Pill> : null}
                   <Pill>{library.game_count}</Pill>
                 </span>
               </Field>
@@ -125,15 +127,15 @@ export function LibraryBrowser() {
         )}
       </PanelSection>
 
-      <PanelSection title="Custom Folders">
+      <PanelSection title={t("Custom Folders")}>
         <PanelSectionRow>
           <ButtonItem layout="below" disabled={busy} onClick={() => void addFolder()}>
-            Add a games folder
+            {t("Add a games folder")}
           </ButtonItem>
         </PanelSectionRow>
         <PanelSectionRow>
           <Notice tone="info">
-            Each subfolder of the folder you pick is treated as one game.
+            {t("Each subfolder of the folder you pick is treated as one game.")}
           </Notice>
         </PanelSectionRow>
         {(libraries ?? [])
@@ -145,7 +147,7 @@ export function LibraryBrowser() {
                 disabled={busy}
                 onClick={() => void removeFolder(library)}
               >
-                Remove “{library.name}”
+                {t("Remove “{name}”", { name: library.name })}
               </ButtonItem>
             </PanelSectionRow>
           ))}

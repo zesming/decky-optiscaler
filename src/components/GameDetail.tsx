@@ -32,6 +32,7 @@ import { useAutoPlan } from "../hooks/useAutoPlan";
 import { useConfig } from "../hooks/useConfig";
 import { restartGame, setLaunchOptions } from "../hooks/useRunningGame";
 import { useLiveStatus } from "../hooks/useLiveStatus";
+import { useI18n } from "../i18n";
 import { currentLaunchOptions } from "../launchOptions";
 import type {
   GameDetail as GameDetailData,
@@ -88,6 +89,7 @@ function BackRow({
   onBack: () => void;
   position?: "top" | "bottom";
 }) {
+  const { t } = useI18n();
   const top = position === "top";
   return (
     <Focusable
@@ -95,7 +97,7 @@ function BackRow({
     >
       <DialogButton
         onClick={onBack}
-        onOKActionDescription="Back to setup"
+        onOKActionDescription={t("Back to setup")}
         {...({ "data-back": "setup" } as Record<string, string>)}
         style={{
           flexGrow: 1,
@@ -110,12 +112,12 @@ function BackRow({
         <span style={{ opacity: 0.7 }}>‹</span>
         {top ? (
           <>
-            <span style={{ opacity: 0.7 }}>Setup</span>
+            <span style={{ opacity: 0.7 }}>{t("Setup")}</span>
             <span style={{ opacity: 0.4 }}>/</span>
             <span style={{ fontWeight: 600 }}>{label}</span>
           </>
         ) : (
-          <span style={{ fontWeight: 600 }}>Back to guided setup</span>
+          <span style={{ fontWeight: 600 }}>{t("Back to guided setup")}</span>
         )}
       </DialogButton>
     </Focusable>
@@ -168,6 +170,7 @@ export function GameDetail({
   runningGame,
   onBack,
 }: Props) {
+  const { t } = useI18n();
   const [detail, setDetail] = useState<GameDetailData | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("install");
@@ -208,7 +211,7 @@ export function GameDetail({
       return result;
     } catch (exc) {
       if (selectionKeyRef.current === requestedKey && loadSequence.current === sequence) {
-        toaster.toast({ title: "Could not read game", body: String(exc) });
+        toaster.toast({ title: t("Could not read game"), body: String(exc) });
       }
       return null;
     } finally {
@@ -312,8 +315,8 @@ export function GameDetail({
                   {
                     value: AUTO,
                     label: fgRuntimeVersion
-                      ? `Auto · running FSR ${fgRuntimeVersion}`
-                      : "Auto · runtime unknown",
+                      ? t("Auto · running FSR {version}", { version: fgRuntimeVersion })
+                      : t("Auto · runtime unknown"),
                     context:
                       liveStatus?.capabilities?.reset_auto === true
                         ? liveContextForField(liveStatus, targetDir, "FSR.FGIndex", "change_fg_index")
@@ -333,8 +336,8 @@ export function GameDetail({
                   {
                     value: AUTO,
                     label: upscalerRuntimeVersion
-                      ? `Auto · running FSR ${upscalerRuntimeVersion}`
-                      : "Auto · runtime unknown",
+                      ? t("Auto · running FSR {version}", { version: upscalerRuntimeVersion })
+                      : t("Auto · runtime unknown"),
                     context:
                       liveStatus?.capabilities?.reset_auto === true
                         ? liveContextForField(
@@ -395,7 +398,7 @@ export function GameDetail({
       try {
         const launch = await currentLaunchOptions(appid);
         if (appid && launch === null)
-          throw new Error("Steam launch options are unavailable. Reopen this page to retry.");
+          throw new Error(t("Steam launch options are unavailable. Reopen this page to retry."));
         const result = await serializeTargetWrite(target, () =>
           mounted.current && selectionKeyRef.current === requestedKey
             ? upgradeRuntime(target, gamePath, launch, gameName)
@@ -408,7 +411,7 @@ export function GameDetail({
         }
         if (mounted.current) setUpgradeDeferred(false);
         runtimeUpgradeAttempts.current.add(upgradeKey);
-        if (!result.ok) throw new Error(result.error ?? "Automatic runtime update failed.");
+        if (!result.ok) throw new Error(result.error ?? t("Automatic runtime update failed."));
         if (!mounted.current || selectionKeyRef.current !== requestedKey) return;
         if (result.upgraded) forgetTargetLiveRecord(target);
         invalidateTargetReads(target);
@@ -447,9 +450,9 @@ export function GameDetail({
     try {
       if (enabled) {
         if (!targetDir || !installed)
-          throw new Error("Set up OptiScaler before enabling Automatic.");
+          throw new Error(t("Set up OptiScaler before enabling Automatic."));
         if (!runtimeCurrent) {
-          throw new Error("Upgrade runtime in Setup before applying automatic settings.");
+          throw new Error(t("Upgrade runtime in Setup before applying automatic settings."));
         }
         if (
           detail &&
@@ -459,7 +462,7 @@ export function GameDetail({
             targetDir,
           )
         ) {
-          throw new Error("Choose the main PBZ.exe folder at PBZ/platform/steam in Setup first.");
+          throw new Error(t("Choose the main PBZ.exe folder at PBZ/platform/steam in Setup first."));
         }
         await config.flush();
         invalidateTargetReads(targetDir);
@@ -468,16 +471,16 @@ export function GameDetail({
           applyAutoSettings(targetDir, gamePath, gameName, [folder]),
         );
         invalidateTargetReads(targetDir);
-        if (!result.ok) throw new Error(result.error ?? "Could not apply the wiki settings.");
+        if (!result.ok) throw new Error(result.error ?? t("Could not apply the wiki settings."));
         await config.authoritativeReload();
         const live = (result as { live?: LiveApplyResult }).live;
         if (liveResultIsComplete(live)) config.clearDirty();
         else config.markDirty();
         await reloadPlan(false);
-        toaster.toast({ title: "Automatic settings applied", body: detailName(plan, gameName) });
+        toaster.toast({ title: t("Automatic settings applied"), body: detailName(plan, gameName) });
       } else {
         const result = await setAutoMode(gamePath, false);
-        if (!result.ok) throw new Error(result.error ?? "Could not turn Automatic off.");
+        if (!result.ok) throw new Error(result.error ?? t("Could not turn Automatic off."));
         await reloadPlan(false);
       }
     } catch (exc) {
@@ -488,7 +491,7 @@ export function GameDetail({
       }
       await reloadPlan(false);
       toaster.toast({
-        title: enabled ? "Could not apply the wiki settings" : "Could not update Automatic",
+        title: enabled ? t("Could not apply the wiki settings") : t("Could not update Automatic"),
         body: String(exc),
       });
     } finally {
@@ -510,14 +513,15 @@ export function GameDetail({
       await config.flush();
       invalidateTargetReads(detail.install.path);
       const result = await rollbackInstall(detail.install.path, gamePath);
-      if (!result.ok) throw new Error(result.error ?? "Could not restore the previous install.");
+      if (!result.ok) throw new Error(result.error ?? t("Could not restore the previous install."));
       forgetTargetLiveRecord(detail.install.path);
       let steamRestored = !appid;
       if (appid) {
         if (typeof result.launch_options !== "string") {
           setRestoreError(
-            "Files were restored, but this restore point did not contain Steam launch options. " +
-              "The current value was left unchanged; check Steam and restore it manually.",
+            t(
+              "Files were restored, but this restore point did not contain Steam launch options. The current value was left unchanged; check Steam and restore it manually.",
+            ),
           );
           setRestoreSteam(null);
         } else {
@@ -532,7 +536,7 @@ export function GameDetail({
             }
           } else {
             setRestoreError(
-              "Files were restored, but Steam rejected the launch options. Retry below.",
+              t("Files were restored, but Steam rejected the launch options. Retry below."),
             );
           }
         }
@@ -543,12 +547,12 @@ export function GameDetail({
       await reloadPlan(false);
       if (steamRestored) {
         toaster.toast({
-          title: "Previous install restored",
-          body: "The saved files and launch options were restored.",
+          title: t("Previous install restored"),
+          body: t("The saved files and launch options were restored."),
         });
       }
     } catch (exc) {
-      toaster.toast({ title: "Restore failed", body: String(exc) });
+      toaster.toast({ title: t("Restore failed"), body: String(exc) });
     } finally {
       setRestoreBusy(false);
     }
@@ -569,10 +573,10 @@ export function GameDetail({
         /* best-effort clear of persisted retry marker */
       }
       await load();
-      toaster.toast({ title: "Steam launch options restored", body: value || gameName });
+      toaster.toast({ title: t("Steam launch options restored"), body: value || gameName });
     } else {
       setRestoreError(
-        "Steam still rejected the launch options. Retry again or restore them in Steam.",
+        t("Steam still rejected the launch options. Retry again or restore them in Steam."),
       );
     }
   };
@@ -619,15 +623,15 @@ export function GameDetail({
 
   const isThisGameRunning = isRunning;
 
-  if (loading && !detail) return <Centered>Reading game folder…</Centered>;
+  if (loading && !detail) return <Centered>{t("Reading game folder…")}</Centered>;
   if (targetDir && upgradingTarget === targetDir && !upgradeDeferred)
-    return <Centered>Updating OptiScaler…</Centered>;
+    return <Centered>{t("Updating OptiScaler…")}</Centered>;
   if (!detail) {
     return (
       <Centered>
-        <div>Could not read that game folder.</div>
+        <div>{t("Could not read that game folder.")}</div>
         <ButtonItem layout="below" onClick={onBack}>
-          Back
+          {t("Back")}
         </ButtonItem>
       </Centered>
     );
@@ -645,10 +649,10 @@ export function GameDetail({
             <DialogButton
               disabled={restoreBusy}
               onClick={() => void retryRestoreLaunchOptions()}
-              onOKActionDescription="Retry restoring Steam launch options"
+              onOKActionDescription={t("Retry restoring Steam launch options")}
               style={{ fontSize: "11px", padding: "3px 9px", whiteSpace: "nowrap" }}
             >
-              Retry
+              {t("Retry")}
             </DialogButton>
           </Focusable>
         ) : null
@@ -665,35 +669,35 @@ export function GameDetail({
             <DialogButton
               disabled={config.loading}
               onClick={() => void config.reload()}
-              onOKActionDescription="Reload OptiScaler settings"
+              onOKActionDescription={t("Reload OptiScaler settings")}
               style={{ fontSize: "11px", padding: "3px 9px", whiteSpace: "nowrap" }}
             >
-              Reload
+              {t("Reload")}
             </DialogButton>
           </Focusable>
         ) : null
       }
     >
       <strong>
-        {config.errorKind === "read" ? "Could not load settings" : "Could not save settings"}
+        {config.errorKind === "read" ? t("Could not load settings") : t("Could not save settings")}
       </strong>
       {" — "}
       {config.error}
     </TopBar>
   ) : requiredTargetMismatch ? (
     <TopBar tone="warn">
-      <strong>Choose the main PBZ.exe folder</strong> — PBZ requires PBZ/platform/steam. Remove any
-      install in another folder in Setup first.
+      <strong>{t("Choose the main PBZ.exe folder")}</strong> —{" "}
+      {t("PBZ requires PBZ/platform/steam. Remove any install in another folder in Setup first.")}
     </TopBar>
   ) : installed && detail.install.runtime_current === false ? (
     <TopBar tone="warn">
       {upgradeError?.target === targetDir
         ? upgradeError.message
         : detail.install.runtime_upgrade_held
-          ? "Previous install restored. Upgrade manually in Setup when ready."
+          ? t("Previous install restored. Upgrade manually in Setup when ready.")
           : autoUpgradeCandidate && (upgradeRunning || upgradeDeferred)
-            ? "Waiting for the game to close before checking the runtime update."
-            : "This runtime needs review in Manual setup before settings can be edited."}
+            ? t("Waiting for the game to close before checking the runtime update.")
+            : t("This runtime needs review in Manual setup before settings can be edited.")}
     </TopBar>
   ) : metadataError ? (
     <TopBar tone="warn">{metadataError}</TopBar>
@@ -707,12 +711,12 @@ export function GameDetail({
           onClick={() => {
             if (restartGame(runningGame)) {
               config.clearDirty();
-              toaster.toast({ title: "Restarting", body: detail.name });
+              toaster.toast({ title: t("Restarting"), body: detail.name });
             } else {
-              toaster.toast({ title: "Could not restart", body: "Relaunch manually." });
+              toaster.toast({ title: t("Could not restart"), body: t("Relaunch manually.") });
             }
           }}
-          onOKActionDescription="Restart this game now"
+          onOKActionDescription={t("Restart this game now")}
           style={{
             background: TONE_COLORS.warn,
             color: "#241a08",
@@ -722,7 +726,7 @@ export function GameDetail({
             whiteSpace: "nowrap",
           }}
         >
-          Restart now
+          {t("Restart now")}
         </DialogButton>
       </Focusable>
     ) : null;
@@ -734,17 +738,17 @@ export function GameDetail({
       <LiveOutcome result={config.live} status={liveStatus} inline action={restartAction} />
     ) : config.restartRequired ? (
       <TopBar tone="warn" action={restartAction}>
-        Saved. Restart the game to apply.
+        {t("Saved. Restart the game to apply.")}
       </TopBar>
     ) : null
   ) : config.dirty || config.live ? (
-    <TopBar tone="info">Saved for next launch.</TopBar>
+    <TopBar tone="info">{t("Saved for next launch.")}</TopBar>
   ) : null;
 
   const tabs = [
     {
       id: "install",
-      title: "Setup",
+      title: t("Setup"),
       content: (
         <TabBody>
           {setupView === "checklist" ? (
@@ -782,7 +786,7 @@ export function GameDetail({
           ) : (
             <>
               <BackRow
-                label={setupView === "manual" ? "Manual setup" : "Logs"}
+                label={setupView === "manual" ? t("Manual setup") : t("Logs")}
                 onBack={() => setSetupView("checklist")}
               />
               {setupView === "manual" ? (
@@ -815,7 +819,7 @@ export function GameDetail({
                 />
               )}
               <BackRow
-                label={setupView === "manual" ? "Manual setup" : "Logs"}
+                label={setupView === "manual" ? t("Manual setup") : t("Logs")}
                 onBack={() => setSetupView("checklist")}
                 position="bottom"
               />
@@ -828,7 +832,7 @@ export function GameDetail({
       ? [
           {
             id: "basic",
-            title: "Settings",
+            title: t("Settings"),
             content: (
               <TabBody>
                 <LiveStats live={liveStatus} />
@@ -861,8 +865,8 @@ export function GameDetail({
                 <PanelSection>
                   <PanelSectionRow>
                     <Field
-                      label="Every OptiScaler option"
-                      description="Frame Gen, Upscaling, HUD Fix, Image, Compatibility, Overlay."
+                      label={t("Every OptiScaler option")}
+                      description={t("Frame Gen, Upscaling, HUD Fix, Image, Compatibility, Overlay.")}
                       onClick={() => showAdvanced(true)}
                       onActivate={() => showAdvanced(true)}
                       focusable
@@ -882,7 +886,7 @@ export function GameDetail({
     ...(installed && advanced
       ? TABS.map((tab) => ({
           id: tab.id,
-          title: tab.title,
+          title: t(tab.title),
           content: (
             <TabBody>
               <ConfigTab
@@ -925,12 +929,12 @@ export function GameDetail({
             {installed ? (
               <Pill tone="success">{detail.install.filename}</Pill>
             ) : (
-              <Pill>not set up</Pill>
+              <Pill>{t("not set up")}</Pill>
             )}
             {detail.install.fsr4?.ffx?.version ? (
               <Pill>FFX {detail.install.fsr4.ffx.version}</Pill>
             ) : null}
-            {isThisGameRunning ? <Pill tone="info">running</Pill> : null}
+            {isThisGameRunning ? <Pill tone="info">{t("running")}</Pill> : null}
           </>
         }
         action={installed ? <ModeSwitch advanced={advanced} onChange={showAdvanced} /> : null}

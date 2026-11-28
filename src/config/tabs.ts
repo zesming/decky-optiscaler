@@ -1,4 +1,5 @@
 import { GENERATED_OPTIONS } from "./generatedSchema";
+import { t } from "../i18n";
 import type { OptionMeta } from "../types";
 
 export interface TabDefinition {
@@ -122,7 +123,7 @@ for (const option of GENERATED_OPTIONS) {
 
 export const optionById = (id: string): OptionMeta | undefined => BY_ID.get(id);
 export const optionsInSection = (section: string): OptionMeta[] => BY_SECTION.get(section) ?? [];
-export const sectionTitle = (section: string): string => SECTION_TITLES[section] ?? section;
+export const sectionTitle = (section: string): string => t(SECTION_TITLES[section] ?? section);
 
 /** Sections that exist in the INI but are not on any tab. */
 export const UNGROUPED_SECTIONS = Array.from(BY_SECTION.keys()).filter(

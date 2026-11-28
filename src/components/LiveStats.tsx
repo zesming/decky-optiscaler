@@ -7,6 +7,7 @@ import {
 } from "../config/basic";
 import { hasVerifiedLiveRuntime } from "../liveControl";
 import { UPSCALER_LABELS } from "../config/labels";
+import { useI18n } from "../i18n";
 import type { LiveStatus } from "../types";
 import { KeyValue } from "./Common";
 
@@ -80,10 +81,11 @@ function Tile({
  * diagnostic telemetry keeps the exact "Present path FPS" wording).
  */
 export function LiveTiles({ live }: { live: LiveStatus | null }) {
+  const { t } = useI18n();
   if (!hasVerifiedLiveRuntime(live)) return null;
   const rate = (value: number | null | undefined) =>
     typeof value === "number" && value > 0 ? value.toFixed(0) : "—";
-  const fg = typeof live.fg_enabled === "boolean" ? (live.fg_enabled ? "ON" : "OFF") : "—";
+  const fg = typeof live.fg_enabled === "boolean" ? (live.fg_enabled ? t("ON") : t("OFF")) : "—";
   const rates = liveFrameRates(live);
   const coreIntervals = live.telemetry_ready === true && live.telemetry_source === "core_intervals";
   const presentPathFps = livePresentPathFps(live);
@@ -97,9 +99,9 @@ export function LiveTiles({ live }: { live: LiveStatus | null }) {
     <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", padding: "2px 0 4px" }}>
       {rates ? (
         <>
-          <Tile label="base fps" value={rate(rates.base)} grow={0.7} min={76} />
+          <Tile label={t("base fps")} value={rate(rates.base)} grow={0.7} min={76} />
           <Tile
-            label="with fg"
+            label={t("with fg")}
             value={rate(rates.total)}
             color={rates.generating ? "#7fd08a" : undefined}
             grow={0.7}
@@ -108,30 +110,30 @@ export function LiveTiles({ live }: { live: LiveStatus | null }) {
         </>
       ) : coreIntervals ? (
         presentPathFps !== null ? (
-          <Tile label="Est. FPS" value={presentPathFps.toFixed(1)} grow={0.9} min={84} />
+          <Tile label={t("Est. FPS")} value={presentPathFps.toFixed(1)} grow={0.9} min={84} />
         ) : presentMs !== null ? (
-          <Tile label="present interval" value={`${presentMs.toFixed(2)} ms`} grow={0.9} min={98} />
+          <Tile label={t("present interval")} value={`${presentMs.toFixed(2)} ms`} grow={0.9} min={98} />
         ) : (
-          <Tile label="Est. FPS" value="—" grow={0.9} min={84} />
+          <Tile label={t("Est. FPS")} value="—" grow={0.9} min={84} />
         )
       ) : (
-        <Tile label="fps" value={rate(live.fps)} grow={0.7} min={76} />
+        <Tile label={t("fps")} value={rate(live.fps)} grow={0.7} min={76} />
       )}
       <Tile
-        label="frame gen"
+        label={t("frame gen")}
         value={fg}
         sub={
           rates && rates.base === null
-            ? "no reading"
+            ? t("no reading")
             : rates && !rates.generating
-              ? "idle"
+              ? t("idle")
               : undefined
         }
         color={rates?.generating ? "#7fd08a" : undefined}
         grow={0.9}
         min={80}
       />
-      <Tile label="upscaler" value={upscaler ?? "—"} grow={1.4} min={100} />
+      <Tile label={t("upscaler")} value={upscaler ?? "—"} grow={1.4} min={100} />
       {ffxFg ? (
         <Tile label="FFX FG" value={ffxFg} grow={1} min={100} />
       ) : null}
@@ -151,6 +153,7 @@ export function LiveTelemetryList({
   live: LiveStatus | null;
   diagnostic?: boolean;
 }>) {
+  const { t } = useI18n();
   if (!hasVerifiedLiveRuntime(live) || !live) return null;
 
   const ms = (value: number | null | undefined) =>
@@ -161,27 +164,27 @@ export function LiveTelemetryList({
   const rates = liveFrameRates(live);
   const coreIntervals = live.telemetry_ready === true && live.telemetry_source === "core_intervals";
   const presentPathFps = livePresentPathFps(live);
-  const upscalerName = liveUpscalerLabel(live) ?? "unknown";
+  const upscalerName = liveUpscalerLabel(live) ?? t("unknown");
 
   return (
     <div style={{ padding: "2px 0" }}>
       {rates ? (
         <>
           <KeyValue
-            label={diagnostic ? "Presented rate" : "Frame rate, with FG"}
+            label={diagnostic ? t("Presented rate") : t("Frame rate, with FG")}
             value={diagnostic ? fpsText(rates.total) : <b>{rates.total.toFixed(1)} fps</b>}
           />
           <KeyValue
-            label={diagnostic ? "Rendered rate" : "Rendered"}
+            label={diagnostic ? t("Rendered rate") : t("Rendered")}
             value={
               rates.base === null ? (
-                "not reported by the in-game plugin"
+                t("not reported by the in-game plugin")
               ) : diagnostic ? (
                 fpsText(rates.base)
               ) : (
                 <>
                   <b>{rates.base.toFixed(1)} fps</b>
-                  {rates.generating ? "" : " (no frames being generated)"}
+                  {rates.generating ? "" : t(" (no frames being generated)")}
                 </>
               )
             }
@@ -190,10 +193,10 @@ export function LiveTelemetryList({
       ) : coreIntervals ? (
         <>
           <KeyValue
-            label="Present path FPS"
+            label={t("Present path FPS")}
             value={
               presentPathFps === null
-                ? "unavailable"
+                ? t("unavailable")
                 : diagnostic
                   ? fpsText(presentPathFps)
                   : <b>{presentPathFps.toFixed(1)} fps</b>
@@ -201,40 +204,40 @@ export function LiveTelemetryList({
           />
           {!diagnostic && typeof live.presented_ms === "number" && live.presented_ms > 0 ? (
             <KeyValue
-              label="Present interval"
+              label={t("Present interval")}
               value={`${live.presented_ms.toFixed(2)} ms`}
             />
           ) : null}
         </>
       ) : (
         <KeyValue
-          label={diagnostic ? "Frame counter rate" : "Frame rate"}
+          label={diagnostic ? t("Frame counter rate") : t("Frame rate")}
           value={
             diagnostic
               ? fpsText(live.fps)
               : typeof live.fps === "number" && live.fps > 0
                 ? <b>{live.fps.toFixed(1)} fps</b>
-                : "unknown"
+                : t("unknown")
           }
         />
       )}
 
       {live.fg_enabled !== null ? (
         <KeyValue
-          label="Frame generation active"
-          value={live.fg_enabled ? "on" : "off"}
+          label={t("Frame generation active")}
+          value={live.fg_enabled ? t("on") : t("off")}
         />
       ) : null}
       {typeof live.configured_fg_enabled === "boolean" ? (
         <KeyValue
-          label="Frame generation configured"
-          value={live.configured_fg_enabled ? "on" : "off"}
+          label={t("Frame generation configured")}
+          value={live.configured_fg_enabled ? t("on") : t("off")}
         />
       ) : null}
       {live.ffx_fg_versions?.length ? (
         <KeyValue
-          label="FFX frame generator"
-          value={liveFfxFgLabel(live) ?? "not identified by the runtime"}
+          label={t("FFX frame generator")}
+          value={liveFfxFgLabel(live) ?? t("not identified by the runtime")}
         />
       ) : null}
 
@@ -242,37 +245,40 @@ export function LiveTelemetryList({
         <>
           {live.telemetry_ready === true ? (
             <KeyValue
-              label="Intervals"
-              value={`${ms(live.presented_ms)} present · ${ms(live.rendered_ms)} fg`}
+              label={t("Intervals")}
+              value={t("{present} present · {fg} fg", {
+                present: ms(live.presented_ms),
+                fg: ms(live.rendered_ms),
+              })}
             />
           ) : null}
           <KeyValue
-            label="In-game plugin"
+            label={t("In-game plugin")}
             value={
               live.schema === null || live.schema === undefined
-                ? "did not report a version"
-                : `format ${live.schema}${
+                ? t("did not report a version")
+                : `${t("format {schema}", { schema: live.schema })}${
                     live.asi_current === false
-                      ? " · older than the one shipped here"
+                      ? t(" · older than the one shipped here")
                       : live.asi_current
-                        ? " · current"
+                        ? t(" · current")
                         : ""
                   }`
             }
           />
           {rates && !rates.generating ? (
             <KeyValue
-              label="Frame generation"
-              value="on, but no frames are being generated"
+              label={t("Frame generation")}
+              value={t("on, but no frames are being generated")}
             />
           ) : null}
         </>
       ) : (
         <>
-          <KeyValue label="Upscaler" value={upscalerName} />
+          <KeyValue label={t("Upscaler")} value={upscalerName} />
           {live.pending_backend ? (
             <KeyValue
-              label="Switching to"
+              label={t("Switching to")}
               value={UPSCALER_LABELS[live.pending_backend] ?? live.pending_backend}
             />
           ) : null}
@@ -283,9 +289,10 @@ export function LiveTelemetryList({
 }
 
 export function LiveStats({ live }: { live: LiveStatus | null }) {
+  const { t } = useI18n();
   if (!hasVerifiedLiveRuntime(live) || !live) return null;
   return (
-    <PanelSection title="In-game now">
+    <PanelSection title={t("In-game now")}>
       <PanelSectionRow>
         <LiveTelemetryList live={live} />
       </PanelSectionRow>

@@ -2099,7 +2099,7 @@ const tile = (host: Element, label: string) => {
   await act(async () => { apiRoot.render(<BasicPanel {...apiProps} live={changedApiStatus} />); });
   await settle();
   check("the backend action disappears after the API change", all(apiHost, '[data-mock="ButtonItem"]').some((node) => node.textContent?.includes("Switch now")), false);
-  check("the old API selection asks for a fresh choice", apiHost.textContent?.includes("graphics state changed after selection"), true);
+  check("the old API selection asks for a fresh choice", apiHost.textContent?.includes("Graphics state changed — pick this upscaler again to switch live"), true);
   check("the stale choice does not issue a switch RPC", invocations.filter((call) => call.name === "switch_upscaler").length, switchesBefore);
   await act(async () => apiRoot.unmount());
   apiHost.remove();
@@ -2142,9 +2142,9 @@ const tile = (host: Element, label: string) => {
   ));
   await settle();
   check("the first ready status recognizes the already-saved active backend",
-    lateHost.textContent?.includes("Saving this upscaler choice before offering a live switch"), false);
+    lateHost.textContent?.includes("Saving choice before offering live switch"), false);
   check("a pick made without live authorization asks for a fresh selection",
-    lateHost.textContent?.includes("choose again when live control is ready"), true);
+    lateHost.textContent?.includes("pick again when live control is ready"), true);
   check("a late status does not silently authorize the old selection",
     all(lateHost, '[data-mock="ButtonItem"]').some((node) => node.textContent?.includes("Switch now")), false);
   await act(async () => lateRoot.unmount());

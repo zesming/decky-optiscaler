@@ -1,5 +1,6 @@
 import { PanelSection, PanelSectionRow } from "@decky/ui";
 import type { ReactNode } from "react";
+import { t as translate, useI18n } from "../i18n";
 import { isConfirmedLiveResult, receiptAuthorizationChanged } from "../liveControl";
 import type { LiveApplyResult, LiveStatus } from "../types";
 import { Notice, TONE_BACKGROUNDS, TONE_COLORS } from "./Common";
@@ -16,14 +17,14 @@ function playerLiveDetail(raw?: string | null): string | undefined {
       text,
     )
   ) {
-    return "Takes effect the next time you start the game.";
+    return translate("Takes effect the next time you start the game.");
   }
   return text;
 }
 
 function outcome(result: LiveApplyResult, status: LiveStatus | null): Message {
   if (result.sent && result.session && status?.session && result.session !== status.session) {
-    return { tone: "info", title: "Saved · previous game session" };
+    return { tone: "info", title: translate("Saved · previous game session") };
   }
   if (
     result.sent &&
@@ -34,17 +35,17 @@ function outcome(result: LiveApplyResult, status: LiveStatus | null): Message {
   ) {
     return {
       tone: "warn",
-      title: "Saved · live control unavailable",
+      title: translate("Saved · live control unavailable"),
       detail: playerLiveDetail(status.reason),
     };
   }
   if (status && receiptAuthorizationChanged(result, status)) {
-    return { tone: "warn", title: "Saved · live session changed" };
+    return { tone: "warn", title: translate("Saved · live session changed") };
   }
   if (result.ack === "rejected") {
     return {
       tone: "error",
-      title: "Saved · game rejected live change",
+      title: translate("Saved · game rejected live change"),
       detail: playerLiveDetail(result.error ?? result.reason),
     };
   }
@@ -53,28 +54,28 @@ function outcome(result: LiveApplyResult, status: LiveStatus | null): Message {
     return {
       tone: disconnected ? "info" : (result.deferred?.length ?? 0) > 0 ? "warn" : "success",
       title: disconnected
-        ? "Applied · game disconnected"
+        ? translate("Applied · game disconnected")
         : (result.deferred?.length ?? 0) > 0
-          ? "Applied · some settings need restart"
-          : "Applied to running game",
+          ? translate("Applied · some settings need restart")
+          : translate("Applied to running game"),
     };
   }
   if (result.sent && (!status || status.state === "disconnected")) {
-    return { tone: "warn", title: "Saved · live control disconnected" };
+    return { tone: "warn", title: translate("Saved · live control disconnected") };
   }
   if (result.ack === "timeout") {
     return {
       tone: "warn",
-      title: "Saved · live change unconfirmed",
+      title: translate("Saved · live change unconfirmed"),
       detail: playerLiveDetail(result.error ?? result.reason),
     };
   }
   if (result.sent && result.ack === "pending") {
-    return { tone: "info", title: "Saved · waiting for game" };
+    return { tone: "info", title: translate("Saved · waiting for game") };
   }
   return {
     tone: "info",
-    title: "Saved · restart required",
+    title: translate("Saved · restart required"),
     detail: playerLiveDetail(result.error ?? result.reason),
   };
 }
@@ -92,9 +93,10 @@ export function LiveOutcome({
   inline?: boolean;
   action?: ReactNode;
 }>) {
+  const { t } = useI18n();
   if (!result && !saving) return null;
   const message: Message = saving
-    ? { tone: "info", title: "Saving settings…" }
+    ? { tone: "info", title: t("Saving settings…") }
     : outcome(result as LiveApplyResult, status);
 
   if (inline) {

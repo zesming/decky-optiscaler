@@ -7,6 +7,7 @@ import {
   ToggleField,
 } from "@decky/ui";
 import type { ReactNode } from "react";
+import { useI18n } from "../../i18n";
 import { liveStatusMessage } from "../../liveControl";
 import type {
   AutoPlan,
@@ -128,6 +129,7 @@ export function InstalledChecklist({
   onManual,
   onLogs,
 }: Readonly<InstalledChecklistProps>) {
+  const { t } = useI18n();
   const backedUp = detail.install.backed_up.length;
   const managed = detail.install.managed;
   const refRevision = detail.reframework?.revision ?? detail.install.reframework?.revision ?? null;
@@ -141,13 +143,17 @@ export function InstalledChecklist({
           <Field
             label={
               <StepLabel done>
-                Installed as <Mono>{detail.install.filename}</Mono>
+                {t("Installed as {filename}", { filename: detail.install.filename ?? "" })}
               </StepLabel>
             }
             description={[
-              detail.install.version ?? "unknown build",
-              backedUp > 0 ? `${backedUp} file${backedUp === 1 ? "" : "s"} set aside` : null,
-              managed ? "managed by this plugin" : "installed externally",
+              detail.install.version ?? t("unknown build"),
+              backedUp > 0
+                ? t(backedUp === 1 ? "{count} file set aside" : "{count} files set aside", {
+                    count: backedUp,
+                  })
+                : null,
+              managed ? t("managed by this plugin") : t("installed externally"),
             ]
               .filter(Boolean)
               .join(" · ")}
@@ -158,20 +164,19 @@ export function InstalledChecklist({
             childrenLayout="inline"
             childrenContainerWidth="min"
           >
-            <Pill>change</Pill>
+            <Pill>{t("change")}</Pill>
           </Field>
         </PanelSectionRow>
 
         {requiredTargetMismatch && requiredTarget ? (
           <PanelSectionRow>
-            <Notice tone="error" title="This install is in the wrong game folder">
-              OptiScaler is in <Mono>{shortenPath(detail.install.path)}</Mono>, but Phantom Blade
-              Zero needs{" "}
+            <Notice tone="error" title={t("This install is in the wrong game folder")}>
+              OptiScaler · <Mono>{shortenPath(detail.install.path)}</Mono> →{" "}
               <Mono>{expectedPbzTarget ? shortenPath(expectedPbzTarget) : requiredTarget}</Mono>.{" "}
               {managed
-                ? "Remove this install first"
-                : "Remove those external files manually first"}
-              , then pick the <Mono>PBZ.exe</Mono> folder in Manual setup.
+                ? t("Remove this install first")
+                : t("Remove those external files manually first")}
+              . {t("Pick the PBZ.exe folder in Manual setup; setup is paused until it matches.")}
             </Notice>
           </PanelSectionRow>
         ) : null}
@@ -182,19 +187,24 @@ export function InstalledChecklist({
               <ToggleField
                 label={
                   <StepLabel done={overrideSet}>
-                    {overrideSet ? "Launch options set" : "Launch options not set"}
+                    {overrideSet ? t("Launch options set") : t("Launch options not set")}
                   </StepLabel>
                 }
                 description={
                   !managed
-                    ? "External install — manage Steam launch options manually."
+                    ? t("External install — manage Steam launch options manually.")
                     : overrideSet
                       ? launchNow ?? launchWanted
                       : launchManualMergeRequired
-                        ? `Complex shell syntax — add ${launchWanted} in Steam manually.`
+                        ? t("Complex shell syntax — add {wanted} in Steam manually.", {
+                            wanted: launchWanted,
+                          })
                         : detail.install.filename?.toLowerCase().endsWith(".asi")
-                          ? `Wiki entry requires ${launchCommand}.`
-                          : `Needed so Proton loads ${detail.install.filename}: ${launchCommand}.`
+                          ? t("Wiki entry requires {cmd}.", { cmd: launchCommand })
+                          : t("Needed so Proton loads {filename}: {cmd}.", {
+                              filename: detail.install.filename ?? "",
+                              cmd: launchCommand,
+                            })
                 }
                 checked={overrideSet}
                 disabled={busy || !managed || requiredTargetMismatch}
@@ -205,8 +215,8 @@ export function InstalledChecklist({
           ) : (
             <>
               <PanelSectionRow>
-                <Notice tone="error" title="Steam launch options could not be read">
-                  Current value is unknown, so it was left unchanged. Retry before modifying it.
+                <Notice tone="error" title={t("Steam launch options could not be read")}>
+                  {t("Current value is unknown, so it was left unchanged. Retry before modifying it.")}
                 </Notice>
               </PanelSectionRow>
               <PanelSectionRow>
@@ -214,10 +224,10 @@ export function InstalledChecklist({
                   <DialogButton
                     disabled={busy}
                     onClick={onRefreshLaunch}
-                    onOKActionDescription="Read Steam launch options again"
+                    onOKActionDescription={t("Read Steam launch options again")}
                     style={{ flexGrow: 1 }}
                   >
-                    Read again
+                    {t("Read again")}
                   </DialogButton>
                 </Focusable>
               </PanelSectionRow>
@@ -230,22 +240,22 @@ export function InstalledChecklist({
             {refPresent && refManuallyPlaced ? (
               <PanelSectionRow>
                 <Field
-                  label={<StepLabel done>REFramework installed</StepLabel>}
+                  label={<StepLabel done>{t("REFramework installed")}</StepLabel>}
                   description={[
                     refRevision
-                      ? `Build ${refRevision.slice(0, 12)}`
+                      ? t("Build {rev}", { rev: refRevision.slice(0, 12) })
                       : refWanted.variant === "pd-upscaler"
-                        ? "pd-upscaler build"
-                        : "nightly build",
-                    "added manually outside this plugin",
-                    `move ${refDllName} out of the game folder manually to disable`,
+                        ? t("pd-upscaler build")
+                        : t("nightly build"),
+                    t("added manually outside this plugin"),
+                    t("move {dll} out of the game folder manually to disable", { dll: refDllName }),
                   ].join(" · ")}
                   focusable
                   bottomSeparator="standard"
                   childrenLayout="inline"
                   childrenContainerWidth="min"
                 >
-                  <Pill>manual</Pill>
+                  <Pill>{t("manual")}</Pill>
                 </Field>
               </PanelSectionRow>
             ) : refWanted.automatic || refPresent ? (
@@ -253,23 +263,26 @@ export function InstalledChecklist({
                 <ToggleField
                   label={
                     <StepLabel done={refPresent}>
-                      {refPresent ? "REFramework installed" : "REFramework is missing"}
+                      {refPresent ? t("REFramework installed") : t("REFramework is missing")}
                     </StepLabel>
                   }
                   description={
                     running
-                      ? "Close the game first."
+                      ? t("Close the game first.")
                       : refPresent
                         ? [
                             refRevision
-                              ? `Build ${refRevision.slice(0, 12)}`
+                              ? t("Build {rev}", { rev: refRevision.slice(0, 12) })
                               : refWanted.variant === "pd-upscaler"
-                                ? "pd-upscaler build"
-                                : "nightly build",
-                            "installed by this plugin",
-                            "turn off if the game stops launching",
+                                ? t("pd-upscaler build")
+                                : t("nightly build"),
+                            t("installed by this plugin"),
+                            t("turn off if the game stops launching"),
                           ].join(" · ")
-                        : `Required by “${refWanted.source}” — without it OptiScaler won't affect the image. ${reframeworkSummary(refWanted)}`
+                        : t(
+                            "Required by “{source}” — without it OptiScaler won't affect the image. {summary}",
+                            { source: refWanted.source, summary: reframeworkSummary(refWanted) },
+                          )
                   }
                   checked={refPresent}
                   disabled={busy || running}
@@ -280,14 +293,17 @@ export function InstalledChecklist({
             ) : (
               <PanelSectionRow>
                 <Field
-                  label={<StepLabel done={false}>REFramework is missing</StepLabel>}
-                  description={`Required by “${refWanted.source}” — without it OptiScaler won't affect the image. ${reframeworkSummary(refWanted)}`}
+                  label={<StepLabel done={false}>{t("REFramework is missing")}</StepLabel>}
+                  description={t(
+                    "Required by “{source}” — without it OptiScaler won't affect the image. {summary}",
+                    { source: refWanted.source, summary: reframeworkSummary(refWanted) },
+                  )}
                   focusable
                   bottomSeparator="standard"
                   childrenLayout="inline"
                   childrenContainerWidth="min"
                 >
-                  <Pill color={BADGE_COLORS.warn}>you</Pill>
+                  <Pill color={BADGE_COLORS.warn}>{t("you")}</Pill>
                 </Field>
               </PanelSectionRow>
             )}
@@ -309,8 +325,8 @@ export function InstalledChecklist({
           ) : (
             <PanelSectionRow>
               <Field
-                label={<StepLabel>No wiki entry matched this game</StepLabel>}
-                description="Pick an entry under Manual setup, or manage settings yourself."
+                label={<StepLabel>{t("No wiki entry matched this game")}</StepLabel>}
+                description={t("Pick an entry under Manual setup, or manage settings yourself.")}
                 onClick={onManual}
                 onActivate={onManual}
                 focusable
@@ -330,18 +346,22 @@ export function InstalledChecklist({
               label={
                 <StepLabel done={auto}>
                   {autoBusy
-                    ? "Applying wiki settings…"
+                    ? t("Applying wiki settings…")
                     : auto
-                      ? "Using the wiki entry's settings"
-                      : "Not using the wiki entry's settings"}
+                      ? t("Using the wiki entry's settings")
+                      : t("Not using the wiki entry's settings")}
                 </StepLabel>
               }
               description={
                 !runtimeCurrent
-                  ? "Upgrade runtime in Setup before using automatic settings."
+                  ? t("Upgrade runtime in Setup before using automatic settings.")
                   : auto
-                    ? `${settingsSummary(planned) || "No special settings"} — applied on setup, enable, or re-apply (not continuously).`
-                    : "Manual control. Turn on to apply the wiki settings once; re-apply anytime for updates."
+                    ? t("{summary} — applied on setup, enable, or re-apply (not continuously).", {
+                        summary: settingsSummary(planned) || t("No special settings"),
+                      })
+                    : t(
+                        "Manual control. Turn on to apply the wiki settings once; re-apply anytime for updates.",
+                      )
               }
               checked={auto}
               disabled={
@@ -358,12 +378,14 @@ export function InstalledChecklist({
             <Field
               label={
                 <StepLabel done={liveStatusMessage(live).ready}>
-                  {liveStatusMessage(live).ready ? "Running now" : "Running, without live control"}
+                  {liveStatusMessage(live).ready
+                    ? t("Running now")
+                    : t("Running, without live control")}
                 </StepLabel>
               }
               description={
                 liveStatusMessage(live).ready
-                  ? `Live control connected. ${logSummary}`
+                  ? t("Live control connected. {summary}", { summary: logSummary })
                   : liveReason(live)
               }
               onClick={onLogs}
@@ -404,9 +426,9 @@ export function InstalledChecklist({
       />
 
       {removeError && hasRemoveRetry ? (
-        <PanelSection title="Removal needs a retry">
+        <PanelSection title={t("Removal needs a retry")}>
           <PanelSectionRow>
-            <Notice tone="error" title="OptiScaler is still installed">
+            <Notice tone="error" title={t("OptiScaler is still installed")}>
               {removeError}
             </Notice>
           </PanelSectionRow>
@@ -415,10 +437,10 @@ export function InstalledChecklist({
               <DialogButton
                 disabled={busy || running}
                 onClick={onRetryUninstall}
-                onOKActionDescription="Retry the Steam update and remove OptiScaler"
+                onOKActionDescription={t("Retry the Steam update and remove OptiScaler")}
                 style={{ flexGrow: 1 }}
               >
-                Retry Steam update and removal
+                {t("Retry Steam update and removal")}
               </DialogButton>
             </Focusable>
           </PanelSectionRow>
@@ -428,20 +450,23 @@ export function InstalledChecklist({
       <PanelSection>
         {!managed ? (
           <PanelSectionRow>
-            <Notice tone="warn" title="Installed outside this plugin">
-              External install — Remove is disabled to protect unmanaged files. Delete manually
-              from <Mono>{shortenPath(detail.install.path)}</Mono>
+            <Notice tone="warn" title={t("Installed outside this plugin")}>
               {requiredTargetMismatch && requiredTarget
-                ? ` before selecting ${requiredTarget} in Manual setup`
-                : ""}
-              .
+                ? t(
+                    "External install — Remove is disabled to protect unmanaged files. Delete manually from {dir} before selecting {target} in Manual setup.",
+                    { dir: shortenPath(detail.install.path), target: requiredTarget },
+                  )
+                : t(
+                    "External install — Remove is disabled to protect unmanaged files. Delete manually from {dir}.",
+                    { dir: shortenPath(detail.install.path) },
+                  )}
             </Notice>
           </PanelSectionRow>
         ) : null}
         {running ? (
           <PanelSectionRow>
             <Notice tone="warn">
-              Close the game before re-applying or removing OptiScaler files.
+              {t("Close the game before re-applying or removing OptiScaler files.")}
             </Notice>
           </PanelSectionRow>
         ) : null}
@@ -453,26 +478,26 @@ export function InstalledChecklist({
                 onClick={onReapply}
                 onOKActionDescription={
                   runtimeCurrent
-                    ? "Set up again from the wiki"
-                    : "Upgrade the OptiScaler runtime and apply the wiki settings"
+                    ? t("Set up again from the wiki")
+                    : t("Upgrade the OptiScaler runtime and apply the wiki settings")
                 }
                 style={{ flex: "1 1 0", minWidth: 0, fontSize: "13px", padding: "8px 6px" }}
               >
-                {runtimeCurrent ? "Set up again" : "Upgrade runtime and re-apply"}
+                {runtimeCurrent ? t("Set up again") : t("Upgrade runtime and re-apply")}
               </DialogButton>
             ) : null}
             <DialogButton
               disabled={busy || !runtimeCurrent}
               onClick={onConfirmReset}
-              onOKActionDescription="Reset settings to stock"
+              onOKActionDescription={t("Reset settings to stock")}
               style={{ flex: "1 1 0", minWidth: 0, fontSize: "13px", padding: "8px 6px" }}
             >
-              Reset settings
+              {t("Reset settings")}
             </DialogButton>
             <DialogButton
               disabled={busy || running || !managed}
               onClick={onConfirmUninstall}
-              onOKActionDescription="Remove OptiScaler"
+              onOKActionDescription={t("Remove OptiScaler")}
               style={{
                 flex: "1 1 0",
                 minWidth: 0,
@@ -481,7 +506,7 @@ export function InstalledChecklist({
                 color: BADGE_COLORS.dangerText,
               }}
             >
-              Remove
+              {t("Remove")}
             </DialogButton>
           </Focusable>
         </PanelSectionRow>
@@ -491,10 +516,15 @@ export function InstalledChecklist({
             style={{ fontSize: "12px", opacity: 0.6, padding: "4px 0", lineHeight: 1.45 }}
           >
             {!managed
-              ? "Installed externally — remove its files manually from the game folder."
+              ? t("External install — remove files manually from the game folder.")
               : backedUp > 0
-                ? `Removing puts back the ${backedUp} file${backedUp === 1 ? "" : "s"} it set aside.`
-                : "Removing takes every file it installed back out."}
+                ? t(
+                    backedUp === 1
+                      ? "Removing puts back the {count} file it set aside."
+                      : "Removing puts back the {count} files it set aside.",
+                    { count: backedUp },
+                  )
+                : t("Removing takes every file it installed back out.")}
           </Focusable>
         </PanelSectionRow>
       </PanelSection>

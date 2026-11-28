@@ -9,6 +9,7 @@ import {
 } from "../navigation";
 import type { ManagerTarget } from "../navigation";
 import { useRunningGame } from "../hooks/useRunningGame";
+import { setBackendLocale, syncLanguagePrefFromBackend, useI18n } from "../i18n";
 import type { Game, PayloadStatus } from "../types";
 import { Notice } from "./Common";
 import { GameDetail } from "./GameDetail";
@@ -24,6 +25,7 @@ interface Selection {
 
 /** Full-screen page: library browser, or one game's detail view. */
 export function ManagerPage() {
+  const { t } = useI18n();
   const [status, setStatus] = useState<PayloadStatus | null>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [preparing, setPreparing] = useState(false);
@@ -68,9 +70,9 @@ export function ManagerPage() {
           // target has moved: the folder was worked out from the shortcut's
           // executable and there was no executable there to work from.
           setResolveError(
-            "Neither Steam nor this game's shortcut points at a folder that exists, " +
-              "so it cannot be opened directly. Pick it from the library list, or add " +
-              "the folder it lives in as a custom library.",
+            t(
+              "Neither Steam nor this game's shortcut points at a folder that exists, so it cannot be opened directly. Pick it from the library list, or add the folder it lives in as a custom library.",
+            ),
           );
         }
       } catch (err) {
@@ -109,26 +111,30 @@ export function ManagerPage() {
     setPayloadError(null);
     let unpacking = false;
     try {
+      void syncLanguagePrefFromBackend();
       const value = await getStatus();
       setStatus(value);
+      setBackendLocale(value.locale);
       if (value.archive_present && !value.extracted && value.extractor) {
         unpacking = true;
         setPreparing(true);
         const result = await preparePayload(false);
         if (!result?.ok) {
           setPayloadError(
-            result?.error ?? "Could not unpack the bundled OptiScaler archive.",
+            result?.error ?? t("Could not unpack the bundled OptiScaler archive."),
           );
           return;
         }
-        setStatus(await getStatus());
+        const refreshed = await getStatus();
+        setStatus(refreshed);
+        setBackendLocale(refreshed.locale);
       }
     } catch (err) {
       setPayloadError(String(err));
     } finally {
       if (unpacking) setPreparing(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void loadAndPreparePayload();
@@ -152,17 +158,15 @@ export function ManagerPage() {
       }}
     >
       {blocked ? (
-        <PanelSection title="OptiScaler payload">
+        <PanelSection title={t("OptiScaler payload")}>
           <PanelSectionRow>
             {!status?.archive_present ? (
-              <Notice tone="error" title="Bundled release is missing">
-                The plugin was installed without its OptiScaler archive. Reinstall the plugin.
+              <Notice tone="error" title={t("Bundled release is missing")}>
+                {t("The plugin was installed without its OptiScaler archive. Reinstall the plugin.")}
               </Notice>
             ) : (
-              <Notice tone="error" title="No archive tool found">
-                Extracting OptiScaler needs one of <code>7z</code>, <code>7zz</code>,
-                <code> 7za</code>, <code>7zr</code> or <code>bsdtar</code>, none of which are on
-                this system.
+              <Notice tone="error" title={t("No archive tool found")}>
+                {t("Extracting OptiScaler needs one of 7z, 7zz, 7za, 7zr or bsdtar, none of which are on this system.")}
               </Notice>
             )}
           </PanelSectionRow>
@@ -172,21 +176,23 @@ export function ManagerPage() {
       {preparing ? (
         <PanelSection>
           <PanelSectionRow>
-            <Notice tone="info">Unpacking OptiScaler {status?.optiscaler_version}…</Notice>
+            <Notice tone="info">
+              {t("Unpacking OptiScaler {version}…", { version: status?.optiscaler_version ?? "" })}
+            </Notice>
           </PanelSectionRow>
         </PanelSection>
       ) : null}
 
       {payloadError && !preparing ? (
-        <PanelSection title="OptiScaler payload">
+        <PanelSection title={t("OptiScaler payload")}>
           <PanelSectionRow>
-            <Notice tone="error" title="Could not unpack OptiScaler">
+            <Notice tone="error" title={t("Could not unpack OptiScaler")}>
               {payloadError}
             </Notice>
           </PanelSectionRow>
           <PanelSectionRow>
             <ButtonItem layout="below" disabled={preparing} onClick={() => void loadAndPreparePayload()}>
-              Retry
+              {t("Retry")}
             </ButtonItem>
           </PanelSectionRow>
         </PanelSection>
@@ -195,7 +201,7 @@ export function ManagerPage() {
       {resolving ? (
         <PanelSection>
           <PanelSectionRow>
-            <Notice tone="info">Looking up this game's install folder…</Notice>
+            <Notice tone="info">{t("Looking up this game's install folder…")}</Notice>
           </PanelSectionRow>
         </PanelSection>
       ) : null}
@@ -203,7 +209,7 @@ export function ManagerPage() {
       {resolveError ? (
         <PanelSection>
           <PanelSectionRow>
-            <Notice tone="error" title="Could not open this game">
+            <Notice tone="error" title={t("Could not open this game")}>
               {resolveError}
             </Notice>
           </PanelSectionRow>
@@ -227,7 +233,7 @@ export function ManagerPage() {
           tabs={[
             {
               id: "games",
-              title: "Games",
+              title: t("Games"),
               content: (
                 <GamesList
                   runningGame={runningGame}
@@ -235,10 +241,10 @@ export function ManagerPage() {
                 />
               ),
             },
-            { id: "libraries", title: "Libraries", content: <LibraryBrowser /> },
+            { id: "libraries", title: t("Libraries"), content: <LibraryBrowser /> },
             // Plugin-wide, so it belongs here rather than in the Quick Access
             // panel: nothing on it is about the game currently running.
-            { id: "settings", title: "Plugin Settings", content: <SettingsTab status={status} /> },
+            { id: "settings", title: t("Plugin Settings"), content: <SettingsTab status={status} /> },
           ]}
         />
       )}

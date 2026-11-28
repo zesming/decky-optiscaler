@@ -27,6 +27,7 @@ import {
   findModuleByExport,
 } from "@decky/ui";
 import type { Patch } from "@decky/ui";
+import { t } from "./i18n";
 import { openManager } from "./navigation";
 
 const MENU_LABEL = "OptiScaler Settings";
@@ -52,7 +53,7 @@ function spliceMenuItem(items: any[], appid: number) {
   );
   const item = (
     <MenuItem key={MARKER} onSelected={() => openSettings(appid)}>
-      {MENU_LABEL}
+      {t(MENU_LABEL)}
     </MenuItem>
   );
   if (propertiesIdx >= 0) items.splice(propertiesIdx, 0, item);

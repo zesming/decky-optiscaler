@@ -2,6 +2,7 @@ import { ButtonItem, PanelSection, PanelSectionRow } from "@decky/ui";
 import { useState } from "react";
 import { FEATURED, optionById, optionsInSection, sectionTitle } from "../config/tabs";
 import { countOverrides, optionId } from "../config/values";
+import { useI18n } from "../i18n";
 import type { ConfigValues, LiveContext, OptionMeta } from "../types";
 import { Notice } from "./Common";
 import { OptionControl } from "./OptionControl";
@@ -37,6 +38,7 @@ export function ConfigTab({
   runtimeChoices,
   runtimeGeneration,
 }: Props) {
+  const { t } = useI18n();
   const featuredIds = FEATURED[tabId] ?? [];
   const featured = featuredIds
     .map((id) => optionById(id))
@@ -62,12 +64,12 @@ export function ConfigTab({
     <>
       {blurb ? (
         <PanelSectionRow>
-          <Notice tone="info">{blurb}</Notice>
+          <Notice tone="info">{t(blurb)}</Notice>
         </PanelSectionRow>
       ) : null}
 
       {featured.length > 0 ? (
-        <PanelSection title="Main Settings">
+        <PanelSection title={t("Main Settings")}>
           {featured.map((option) => (
             <PanelSectionRow key={`${optionId(option)}:${runtimeGeneration ?? "static"}`}>
               <OptionControl
@@ -87,7 +89,7 @@ export function ConfigTab({
                 disabled={disabled}
                 onClick={() => resetOptionList(featured)}
               >
-                Reset main settings to auto
+                {t("Reset main settings to auto")}
               </ButtonItem>
             </PanelSectionRow>
           ) : null}
@@ -133,6 +135,7 @@ function CollapsibleSection({
   runtimeGeneration?: string | null;
   startOpen?: boolean;
 }) {
+  const { t } = useI18n();
   const all = optionsInSection(section);
   const options = all.filter((option) => !skip.has(optionId(option)));
   const [open, setOpen] = useState(Boolean(startOpen));
@@ -141,15 +144,21 @@ function CollapsibleSection({
 
   // Count and reset only the options visible in this section (excluding Main Settings).
   const overrides = countOverrides(values, options);
-  const summary = `${options.length} option${options.length === 1 ? "" : "s"}${
-    overrides > 0 ? ` · ${overrides} changed` : ""
-  }`;
+  const summary =
+    overrides > 0
+      ? t(options.length === 1 ? "{count} option · {overrides} changed" : "{count} options · {overrides} changed", {
+          count: options.length,
+          overrides,
+        })
+      : t(options.length === 1 ? "{count} option" : "{count} options", {
+          count: options.length,
+        });
 
   return (
     <PanelSection title={sectionTitle(section)}>
       <PanelSectionRow>
         <ButtonItem layout="below" onClick={() => setOpen((value) => !value)}>
-          {open ? `Hide ${summary}` : `Show ${summary}`}
+          {open ? t("Hide {summary}", { summary }) : t("Show {summary}", { summary })}
         </ButtonItem>
       </PanelSectionRow>
       {open ? (
@@ -173,7 +182,7 @@ function CollapsibleSection({
                 disabled={disabled}
                 onClick={() => onResetOptions(options)}
               >
-                Reset this section to auto
+                {t("Reset this section to auto")}
               </ButtonItem>
             </PanelSectionRow>
           ) : null}

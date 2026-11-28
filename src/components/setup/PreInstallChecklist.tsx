@@ -7,6 +7,7 @@ import {
   ToggleField,
 } from "@decky/ui";
 import type { ReactNode } from "react";
+import { useI18n } from "../../i18n";
 import type { AutoPlan, GameDetail, PlannedReframework, Recommendation } from "../../types";
 import { shortenPath } from "../../utils/format";
 import { Mono, Notice, Pill } from "../Common";
@@ -93,6 +94,7 @@ export function PreInstallChecklist({
   onManual,
   onLogs,
 }: Readonly<PreInstallChecklistProps>) {
+  const { t } = useI18n();
   // REFramework, when this game needs it, goes first: it is what OptiScaler
   // hooks into, so it is the step everything below depends on.
   const refStep = refWanted && refWanted.automatic ? 1 : 0;
@@ -104,39 +106,42 @@ export function PreInstallChecklist({
   let step = 0;
   const next = () => (step += 1);
   const runLabel = busy
-    ? "Setting up…"
+    ? t("Setting up…")
     : settling
-      ? "Reading this game's entry…"
-      : steps >= 4
-        ? `Do all ${steps === 4 ? "four" : steps}`
-        : steps === 3
-          ? "Do all three"
-          : steps === 2
-            ? "Do both"
-            : "Just install it";
+      ? t("Reading this game's entry…")
+      : steps === 4
+        ? t("Do all four")
+        : steps > 4
+          ? t("Do all {count}", { count: steps })
+          : steps === 3
+            ? t("Do all three")
+            : steps === 2
+              ? t("Do both")
+              : t("Just install it");
 
   return (
     <>
       <PanelSection title={detail.name}>
         <PanelSectionRow>
           {loadingWiki ? (
-            <Notice tone="info">Checking the OptiScaler wiki…</Notice>
+            <Notice tone="info">{t("Checking the OptiScaler wiki…")}</Notice>
           ) : planned && !runtimeBlocked ? (
-            <Notice tone="success" title="This game can be set up automatically">
-              Matched “{planned.game}” on the OptiScaler wiki
-              {recommendation?.compatibility
-                ? ` — reported ${recommendation.compatibility}`
-                : ""}
-              .
+            <Notice tone="success" title={t("This game can be set up automatically")}>
+              {t("Matched “{game}” on the OptiScaler wiki{compat}.", {
+                game: planned.game ?? "",
+                compat: recommendation?.compatibility
+                  ? t(" — reported {compat}", { compat: recommendation.compatibility })
+                  : "",
+              })}
               {settling
-                ? " Still reading this game's own entry — the steps below may fill in shortly."
+                ? t(" Still reading this game's own entry — the steps below may fill in shortly.")
                 : ""}
             </Notice>
           ) : planned ? (
-            <Notice tone="error" title="Automatic setup is unavailable">
+            <Notice tone="error" title={t("Automatic setup is unavailable")}>
               {plan?.blocked_reason ??
-                "The bundled runtime does not meet this game's requirements."}
-              {" You can continue with Manual setup."}
+                t("The bundled runtime does not meet this game's requirements.")}
+              {t(" You can continue with Manual setup.")}
             </Notice>
           ) : (
             <WikiTrouble
@@ -151,10 +156,10 @@ export function PreInstallChecklist({
             <Focusable style={{ display: "flex" }}>
               <DialogButton
                 onClick={onManual}
-                onOKActionDescription="Set this game up by hand"
+                onOKActionDescription={t("Set this game up by hand")}
                 style={{ flexGrow: 1 }}
               >
-                Manual setup
+                {t("Manual setup")}
               </DialogButton>
             </Focusable>
           </PanelSectionRow>
@@ -166,14 +171,13 @@ export function PreInstallChecklist({
           <PanelSection>
             {requiredTargetMismatch && requiredTarget ? (
               <PanelSectionRow>
-                <Notice tone="error" title="Choose the required game folder before setup">
-                  {detail.target_is_saved ? "Saved" : "Selected"}{" "}
-                  <Mono>{shortenPath(detail.target)}</Mono>, but this game needs{" "}
+                <Notice tone="error" title={t("Choose the required game folder before setup")}>
+                  {detail.target_is_saved ? t("Saved") : t("Selected")}{" "}
+                  <Mono>{shortenPath(detail.target)}</Mono>,{" "}
                   <Mono>
                     {expectedPbzTarget ? shortenPath(expectedPbzTarget) : requiredTarget}
                   </Mono>
-                  . Pick the <Mono>PBZ.exe</Mono> folder in Manual setup; setup is paused until it
-                  matches.
+                  . {t("Pick the PBZ.exe folder in Manual setup; setup is paused until it matches.")}
                 </Notice>
               </PanelSectionRow>
             ) : null}
@@ -186,13 +190,19 @@ export function PreInstallChecklist({
                       n={refWanted.automatic ? next() : undefined}
                       done={refPresent}
                     >
-                      {refPresent ? "REFramework is already here" : "Install REFramework"}
+                      {refPresent ? t("REFramework is already here") : t("Install REFramework")}
                     </StepLabel>
                   }
                   description={
                     refPresent
-                      ? `${detail.reframework?.dll ?? refWanted.dll} already exists — setup backs it up before installing the wiki build.`
-                      : `Required by “${refWanted.source}” so OptiScaler can hook this game. ${reframeworkSummary(refWanted)}`
+                      ? t(
+                          "{dll} already exists — setup backs it up before installing the wiki build.",
+                          { dll: detail.reframework?.dll ?? refWanted.dll },
+                        )
+                      : t("Required by “{source}” so OptiScaler can hook this game. {summary}", {
+                          source: refWanted.source,
+                          summary: reframeworkSummary(refWanted),
+                        })
                   }
                   bottomSeparator="standard"
                   childrenLayout="inline"
@@ -200,9 +210,9 @@ export function PreInstallChecklist({
                   focusable
                 >
                   {refWanted.automatic ? (
-                    <span style={{ fontSize: "11px", opacity: 0.5 }}>required</span>
+                    <span style={{ fontSize: "11px", opacity: 0.5 }}>{t("required")}</span>
                   ) : (
-                    <Pill color={BADGE_COLORS.warn}>you</Pill>
+                    <Pill color={BADGE_COLORS.warn}>{t("you")}</Pill>
                   )}
                 </Field>
               </PanelSectionRow>
@@ -214,30 +224,41 @@ export function PreInstallChecklist({
               <Field
                 label={
                   <StepLabel n={next()}>
-                    Install OptiScaler as <Mono>{planned.filename}</Mono>
+                    {t("Install OptiScaler as {filename}", { filename: planned.filename })}
                   </StepLabel>
                 }
-                description={`Into ${shortenPath(detail.target)}, next to the game executable.`}
+                description={t("Into {dir}, next to the game executable.", {
+                  dir: shortenPath(detail.target),
+                })}
                 bottomSeparator="standard"
                 childrenLayout="inline"
                 childrenContainerWidth="min"
               >
-                <span style={{ fontSize: "11px", opacity: 0.5 }}>required</span>
+                <span style={{ fontSize: "11px", opacity: 0.5 }}>{t("required")}</span>
               </Field>
             </PanelSectionRow>
 
             {needsOverride && appid ? (
               <PanelSectionRow>
                 <ToggleField
-                  label={<StepLabel n={next()}>Set the Steam launch options</StepLabel>}
+                  label={<StepLabel n={next()}>{t("Set the Steam launch options")}</StepLabel>}
                   description={
                     launchManualMergeRequired
-                      ? `Complex shell syntax in Steam — add ${launchWanted} manually.`
+                      ? t("Complex shell syntax in Steam — add {wanted} manually.", {
+                          wanted: launchWanted,
+                        })
                       : planned.filename.toLowerCase().endsWith(".asi")
-                        ? `${launchCommand} — required by wiki entry.`
+                        ? t("{cmd} — required by wiki entry.", { cmd: launchCommand })
                         : refWanted
-                          ? `${launchCommand} — required so Proton loads ${planned.filename} and ${refWanted.dll}.`
-                          : `${launchCommand} — required so Proton loads ${planned.filename}.`
+                          ? t("{cmd} — required so Proton loads {filename} and {dll}.", {
+                              cmd: launchCommand,
+                              filename: planned.filename,
+                              dll: refWanted.dll,
+                            })
+                          : t("{cmd} — required so Proton loads {filename}.", {
+                              cmd: launchCommand,
+                              filename: planned.filename,
+                            })
                   }
                   checked={withLaunch}
                   disabled={busy || running || runtimeBlocked || requiredTargetMismatch}
@@ -249,8 +270,10 @@ export function PreInstallChecklist({
 
             {!appid && needsOverride ? (
               <PanelSectionRow>
-                <Notice tone="warn" title="Set the launch options yourself">
-                  Custom folder game — add <Mono>{launchWanted}</Mono> in your launcher.
+                <Notice tone="warn" title={t("Set the launch options yourself")}>
+                  {t("Custom folder game — add {wanted} in your launcher.", {
+                    wanted: launchWanted,
+                  })}
                 </Notice>
               </PanelSectionRow>
             ) : null}
@@ -260,15 +283,20 @@ export function PreInstallChecklist({
                 label={
                   <StepLabel n={next()}>
                     {planned.settings.length > 0
-                      ? `Apply the ${planned.settings.length} setting${
-                          planned.settings.length === 1 ? "" : "s"
-                        } the entry asks for`
-                      : "Follow this game's wiki entry"}
+                      ? t(
+                          planned.settings.length === 1
+                            ? "Apply the {count} setting the entry asks for"
+                            : "Apply the {count} settings the entry asks for",
+                          { count: planned.settings.length },
+                        )
+                      : t("Follow this game's wiki entry")}
                   </StepLabel>
                 }
                 description={
                   settingsSummary(planned) ||
-                  "No special settings needed. Applied on setup, enable, or re-apply (never continuously)."
+                  t(
+                    "No special settings needed. Applied on setup, enable, or re-apply (never continuously).",
+                  )
                 }
                 checked={withSettings}
                 disabled={busy || running || runtimeBlocked || requiredTargetMismatch}
@@ -281,7 +309,7 @@ export function PreInstallChecklist({
 
             {!detail.writable ? (
               <PanelSectionRow>
-                <Notice tone="error" title="Folder is not writable">
+                <Notice tone="error" title={t("Folder is not writable")}>
                   <Mono>{shortenPath(detail.target)}</Mono>
                 </Notice>
               </PanelSectionRow>
@@ -289,7 +317,7 @@ export function PreInstallChecklist({
 
             {running ? (
               <PanelSectionRow>
-                <Notice tone="warn">Close the game before installing OptiScaler.</Notice>
+                <Notice tone="warn">{t("Close the game before installing OptiScaler.")}</Notice>
               </PanelSectionRow>
             ) : null}
 
@@ -306,7 +334,7 @@ export function PreInstallChecklist({
                     (withLaunch && Boolean(appid) && needsOverride && !launchReadable)
                   }
                   onClick={onRun}
-                  onOKActionDescription="Set this game up"
+                  onOKActionDescription={t("Set this game up")}
                   style={{ flexGrow: 1 }}
                 >
                   {runLabel}
@@ -322,11 +350,11 @@ export function PreInstallChecklist({
               <PanelSectionRow>
                 <Notice
                   tone={launchLoaded ? "error" : "info"}
-                  title="Read Steam launch options before setup"
+                  title={t("Read Steam launch options before setup")}
                 >
                   {launchLoaded
-                    ? "Steam did not report this game's current value. Setup will not replace it blindly."
-                    : "Waiting for Steam to report the current value."}
+                    ? t("Could not read current Steam launch options — setup will not overwrite blindly.")
+                    : t("Reading current Steam launch options…")}
                 </Notice>
               </PanelSectionRow>
               {launchLoaded ? (
@@ -335,10 +363,10 @@ export function PreInstallChecklist({
                     <DialogButton
                       disabled={busy}
                       onClick={onRefreshLaunch}
-                      onOKActionDescription="Read Steam launch options again"
+                      onOKActionDescription={t("Read Steam launch options again")}
                       style={{ flexGrow: 1 }}
                     >
-                      Read again
+                      {t("Read again")}
                     </DialogButton>
                   </Focusable>
                 </PanelSectionRow>

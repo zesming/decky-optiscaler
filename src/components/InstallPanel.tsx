@@ -22,6 +22,7 @@ import {
 } from "../launchOptions";
 import { PREF_INSTALL_LAUNCH, isRemembering, recall, remember } from "../prefs";
 import { useAutoPlan } from "../hooks/useAutoPlan";
+import { useI18n } from "../i18n";
 import type { GameDetail, LiveStatus, PayloadStatus } from "../types";
 import { shortenPath, stripWikiMarkup } from "../utils/format";
 import { KeyValue, Mono, Notice, Pill } from "./Common";
@@ -70,25 +71,26 @@ function LaunchOptionsPrompt({
   closeModal?: () => void;
   onDecide: (apply: boolean, remember: boolean) => void;
 }>) {
+  const { t } = useI18n();
   const [rememberIt, setRememberIt] = useState(false);
   return (
     <ConfirmModal
-      strTitle="Set the Steam launch options?"
-      strOKButtonText="Set them for me"
-      strCancelButtonText="Not now"
+      strTitle={t("Set the Steam launch options?")}
+      strOKButtonText={t("Set them for me")}
+      strCancelButtonText={t("Not now")}
       closeModal={closeModal}
       onOK={() => onDecide(true, rememberIt)}
       onCancel={() => onDecide(false, rememberIt)}
     >
       <div style={{ fontSize: "14px", lineHeight: 1.5 }}>
-        Proton loads its own <Mono>{filename}</Mono> without this override. Merged preview:
+        {t("Proton loads its own {filename} without this override. Merged preview:", { filename })}
         <div style={{ margin: "8px 0" }}>
           <Mono>{launchOption}</Mono>
         </div>
       </div>
       {canRemember ? (
         <ToggleField
-          label="Remember my choice"
+          label={t("Remember my choice")}
           checked={rememberIt}
           bottomSeparator="none"
           onChange={setRememberIt}
@@ -114,6 +116,7 @@ export function InstallPanel({
   onBeforeMutation,
   onChanged,
 }: Props) {
+  const { t } = useI18n();
   const [filename, setFilename] = useState(detail.install.filename ?? "dxgi.dll");
   const [target, setTarget] = useState(detail.target);
   const [preserveIni, setPreserveIni] = useState(false);
@@ -198,7 +201,7 @@ export function InstallPanel({
     if (!detail.install.installed) return;
     const preserved = await preserveExistingInstall(detail.install.path, detail.path, appid);
     if (!preserved.ok) {
-      throw new Error(preserved.error ?? "Could not preserve the current install.");
+      throw new Error(preserved.error ?? t("Could not preserve the current install."));
     }
   };
 
@@ -213,15 +216,15 @@ export function InstallPanel({
       if (!result.ok) {
         setTarget(previousTarget);
         toaster.toast({
-          title: "Could not save install location",
-          body: String(result.error ?? "The selected folder could not be saved."),
+          title: t("Could not save install location"),
+          body: String(result.error ?? t("The selected folder could not be saved.")),
         });
         return;
       }
       await onChanged();
     } catch (exc) {
       setTarget(previousTarget);
-      toaster.toast({ title: "Could not save install location", body: String(exc) });
+      toaster.toast({ title: t("Could not save install location"), body: String(exc) });
     } finally {
       setBusy(false);
     }
@@ -232,15 +235,15 @@ export function InstallPanel({
     setBusy(true);
     try {
       if (requiredTargetMismatch) {
-        throw new Error("Choose the main PBZ.exe folder at PBZ/platform/steam first.");
+        throw new Error(t("Choose the main PBZ.exe folder at PBZ/platform/steam first."));
       }
-      if (!targetWritable) throw new Error("The chosen install folder is not writable.");
+      if (!targetWritable) throw new Error(t("The chosen install folder is not writable."));
       await beforeManagedMutation();
       const launchAtInstall = appid ? await currentLaunchOptions(appid) : null;
       if (!detail.install.installed && appid && !needsNoOverride) {
         if (launchAtInstall === null) {
           throw new Error(
-            "Steam launch options could not be read. The install was left unchanged.",
+            t("Steam launch options could not be read. The install was left unchanged."),
           );
         }
       }
@@ -260,16 +263,16 @@ export function InstallPanel({
       );
       if (result.ok) {
         toaster.toast({
-          title: "OptiScaler installed",
+          title: t("OptiScaler installed"),
           body: `${filename} in ${target.split("/").slice(-2).join("/")}`,
         });
         await onChanged();
         await offerLaunchOptions(true);
       } else {
-        toaster.toast({ title: "Install failed", body: String(result.error) });
+        toaster.toast({ title: t("Install failed"), body: String(result.error) });
       }
     } catch (exc) {
-      toaster.toast({ title: "Install failed", body: String(exc) });
+      toaster.toast({ title: t("Install failed"), body: String(exc) });
     } finally {
       setBusy(false);
     }
@@ -290,7 +293,9 @@ export function InstallPanel({
       latest === null
         ? launchOptionFor(filename)
         : mergeLaunchOptions(latest, filename, plannedFlags, extraOverrides) ??
-          `Manual merge required. Add this override to your existing launch options: ${launchOptionFor(filename)}`;
+          t("Manual merge required. Add this override to your existing launch options: {opt}", {
+            opt: launchOptionFor(filename),
+          });
     const remembered = await recall(PREF_INSTALL_LAUNCH);
     if (remembered === "never") return;
     if (remembered === "always") {
@@ -315,16 +320,16 @@ export function InstallPanel({
     if (requiredTargetMismatch || (!detail.install.managed && !confirmedTarget)) return false;
     if (!appid) {
       toaster.toast({
-        title: "Could not read Steam launch options",
-        body: "The current value is unknown, so it was left unchanged.",
+        title: t("Could not read Steam launch options"),
+        body: t("The current value is unknown, so it was left unchanged."),
       });
       return false;
     }
     let latest = await currentLaunchOptions(appid);
     if (latest === null) {
       toaster.toast({
-        title: "Could not read Steam launch options",
-        body: "The current value is unknown, so it was left unchanged.",
+        title: t("Could not read Steam launch options"),
+        body: t("The current value is unknown, so it was left unchanged."),
       });
       return false;
     }
@@ -335,16 +340,16 @@ export function InstallPanel({
       );
       if (!recorded) {
         toaster.toast({
-          title: "Could not preserve launch options",
-          body: "Steam was not changed.",
+          title: t("Could not preserve launch options"),
+          body: t("Steam was not changed."),
         });
         return false;
       }
       latest = await currentLaunchOptions(appid);
       if (latest === null) {
         toaster.toast({
-          title: "Could not read Steam launch options",
-          body: "Steam was left unchanged.",
+          title: t("Could not read Steam launch options"),
+          body: t("Steam was left unchanged."),
         });
         return false;
       }
@@ -352,8 +357,11 @@ export function InstallPanel({
     const value = mergeLaunchOptions(latest, filename, plannedFlags, extraOverrides);
     if (value === null) {
       toaster.toast({
-        title: "Merge launch options manually",
-        body: `Steam was left unchanged because its shell syntax cannot be merged safely. Required override: ${launchOptionFor(filename)}`,
+        title: t("Merge launch options manually"),
+        body: t(
+          "Steam was left unchanged because its shell syntax cannot be merged safely. Required override: {opt}",
+          { opt: launchOptionFor(filename) },
+        ),
       });
       return false;
     }
@@ -361,10 +369,13 @@ export function InstallPanel({
       launchRequest.current += 1;
       setLaunchNow(value);
       setLaunchRead(true);
-      toaster.toast({ title: "Launch options updated", body: value });
+      toaster.toast({ title: t("Launch options updated"), body: value });
       return true;
     } else {
-      toaster.toast({ title: "Could not set launch options", body: "Set them manually in Steam." });
+      toaster.toast({
+        title: t("Could not set launch options"),
+        body: t("Set them manually in Steam."),
+      });
       return false;
     }
   };
@@ -377,15 +388,15 @@ export function InstallPanel({
   const locationOptions = [
     ...detail.candidates.map((candidate) => ({
       data: candidate.path,
-      label: `${candidate.relative === "." ? "game root" : candidate.relative} (${
-        candidate.executables[0] ?? "no exe"
+      label: `${candidate.relative === "." ? t("game root") : candidate.relative} (${
+        candidate.executables[0] ?? t("no exe")
       })`,
     })),
     ...(!matchedCandidate && target
       ? [
           {
             data: target,
-            label: `${shortenPath(target, 2)}${detail.target_is_saved ? " (saved)" : ""}`,
+            label: `${shortenPath(target, 2)}${detail.target_is_saved ? t(" (saved)") : ""}`,
           },
         ]
       : []),
@@ -398,10 +409,10 @@ export function InstallPanel({
 
   return (
     <>
-      <PanelSection title="Compatibility">
+      <PanelSection title={t("Compatibility")}>
         <PanelSectionRow>
           {loadingWiki ? (
-            <Notice tone="info">Checking the OptiScaler wiki…</Notice>
+            <Notice tone="info">{t("Checking the OptiScaler wiki…")}</Notice>
           ) : recommendation?.matched ? (
             <div style={{ padding: "2px 0" }}>
               <div style={{ marginBottom: "6px" }}>
@@ -410,41 +421,41 @@ export function InstallPanel({
                 {recommendation.optipatcher ? <Pill color="#5b4a85">OptiPatcher</Pill> : null}
               </div>
               <KeyValue
-                label="Recommended file"
+                label={t("Recommended file")}
                 value={<Mono>{recommendation.filename}</Mono>}
               />
-              <KeyValue label="Source" value={recommendation.filename_source} />
+              <KeyValue label={t("Source")} value={recommendation.filename_source} />
               {recommendation.alternatives.length > 0 ? (
                 <KeyValue
-                  label="Also reported"
+                  label={t("Also reported")}
                   value={recommendation.alternatives.join(", ")}
                 />
               ) : null}
               {recommendation.inputs ? (
-                <KeyValue label="Upscaler inputs" value={recommendation.inputs} />
+                <KeyValue label={t("Upscaler inputs")} value={recommendation.inputs} />
               ) : null}
               {recommendation.detail?.["FG Inputs"] ? (
-                <KeyValue label="FG inputs" value={recommendation.detail["FG Inputs"]} />
+                <KeyValue label={t("FG inputs")} value={recommendation.detail["FG Inputs"]} />
               ) : null}
               {wikiNotes ? (
-                <Notice tone="info" title="Wiki notes">
+                <Notice tone="info" title={t("Wiki notes")}>
                   {wikiNotes}
                 </Notice>
               ) : null}
               {recommendation.detail?.["Known Issues"] &&
               recommendation.detail["Known Issues"] !== "-" ? (
-                <Notice tone="warn" title="Known issues">
+                <Notice tone="warn" title={t("Known issues")}>
                   {stripWikiMarkup(recommendation.detail["Known Issues"])}
                 </Notice>
               ) : null}
             </div>
           ) : recommendation && !recommendation.list_available ? (
-            <Notice tone="error" title="Could not load the compatibility list">
-              {recommendation.list_meta?.error ?? "The wiki could not be reached."} Check the
-              network and use “Refresh from wiki”.
+            <Notice tone="error" title={t("Could not load the compatibility list")}>
+              {recommendation.list_meta?.error ?? t("The wiki could not be reached.")}{" "}
+              {t("Check the network and use “Refresh from wiki”.")}
             </Notice>
           ) : (
-            <Notice tone="warn" title="No entry matched automatically">
+            <Notice tone="warn" title={t("No entry matched automatically")}>
               Checked {(recommendation?.searched ?? []).map((n) => `“${n}”`).join(" and ")} (
               {recommendation?.entry_count ?? 0} entries). Pick it below, or install manually (
               <Mono>dxgi.dll</Mono> is usually best).
@@ -453,12 +464,12 @@ export function InstallPanel({
         </PanelSectionRow>
         <PanelSectionRow>
           <ButtonItem layout="below" disabled={loadingWiki} onClick={() => void lookup(true)}>
-            Refresh from wiki
+            {t("Refresh from wiki")}
           </ButtonItem>
         </PanelSectionRow>
         <PanelSectionRow>
           <ButtonItem layout="below" onClick={() => setSearching((value) => !value)}>
-            {searching ? "Hide search" : "Find this game in the list myself"}
+            {searching ? t("Hide search") : t("Find this game in the list myself")}
           </ButtonItem>
         </PanelSectionRow>
         {searching ? (
@@ -469,15 +480,15 @@ export function InstallPanel({
               try {
                 const result = await setWikiEntry(detail.path, entryName);
                 if (!result.ok) {
-                  throw new Error(result.error ?? "Could not save the wiki entry.");
+                  throw new Error(result.error ?? t("Could not save the wiki entry."));
                 }
                 setSearching(false);
                 await onChanged();
                 await lookup(false);
-                toaster.toast({ title: "Compatibility entry set", body: entryName });
+                toaster.toast({ title: t("Compatibility entry set"), body: entryName });
               } catch (exc) {
                 toaster.toast({
-                  title: "Could not save compatibility entry",
+                  title: t("Could not save compatibility entry"),
                   body: String(exc),
                 });
               }
@@ -486,17 +497,17 @@ export function InstallPanel({
         ) : null}
       </PanelSection>
 
-      <PanelSection title={detail.install.installed ? "Installation" : "Install OptiScaler"}>
+      <PanelSection title={detail.install.installed ? t("Installation") : t("Install OptiScaler")}>
         {requiredTargetMismatch && targetRequirement ? (
           <PanelSectionRow>
-            <Notice tone="error" title="This game needs a different install folder">
+            <Notice tone="error" title={t("This game needs a different install folder")}>
               {detail.install.installed ? (
                 <>
                   Installed in <Mono>{shortenPath(detail.install.path)}</Mono>, but this game
                   requires <Mono>{targetRequirement}</Mono>.{" "}
                   {detail.install.managed
-                    ? "Remove this install first"
-                    : "Remove those external files manually first"}
+                    ? t("Remove this install first")
+                    : t("Remove those external files manually first")}
                   , then pick the <Mono>PBZ.exe</Mono> folder.
                 </>
               ) : (
@@ -512,25 +523,28 @@ export function InstallPanel({
         {detail.install.installed ? (
           <PanelSectionRow>
             <div style={{ padding: "2px 0" }}>
-              <KeyValue label="Installed as" value={<Mono>{detail.install.filename}</Mono>} />
-              <KeyValue label="Version" value={detail.install.version ?? "unknown build"} />
+              <KeyValue label={t("Installed as")} value={<Mono>{detail.install.filename}</Mono>} />
+              <KeyValue label={t("Version")} value={detail.install.version ?? t("unknown build")} />
               <KeyValue
-                label="Managed by"
-                value={detail.install.managed ? "this plugin" : "installed externally"}
+                label={t("Managed by")}
+                value={detail.install.managed ? t("this plugin") : t("installed externally")}
               />
-              <KeyValue label="Folder" value={<Mono>{shortenPath(detail.install.path)}</Mono>} />
+              <KeyValue label={t("Folder")} value={<Mono>{shortenPath(detail.install.path)}</Mono>} />
               {detail.install.backed_up.length > 0 ? (
                 <KeyValue
-                  label="Files set aside"
-                  value={`${detail.install.backed_up.length} in ${detail.install.backup_dir
-                    .split("/")
-                    .pop()}/`}
+                  label={t("Files set aside")}
+                  value={t("{count} in {dir}/", {
+                    count: detail.install.backed_up.length,
+                    dir: detail.install.backup_dir.split("/").pop() ?? "",
+                  })}
                 />
               ) : null}
               {detail.install.extra_proxies.length > 0 ? (
-                <Notice tone="warn" title="Duplicate OptiScaler copies">
-                  Also found {detail.install.extra_proxies.join(", ")}. Duplicate copies can crash
-                  the game — reinstall to clean up.
+                <Notice tone="warn" title={t("Duplicate OptiScaler copies")}>
+                  {t(
+                    "Also found {extras}. Duplicate copies can crash the game — reinstall to clean up.",
+                    { extras: detail.install.extra_proxies.join(", ") },
+                  )}
                 </Notice>
               ) : null}
             </div>
@@ -540,8 +554,8 @@ export function InstallPanel({
         {showLocationSelector ? (
           <PanelSectionRow>
             <DropdownItem
-              label="Install location"
-              description="Must sit next to the game's rendering executable."
+              label={t("Install location")}
+              description={t("Must sit next to the game's rendering executable.")}
               disabled={busy || detail.install.installed}
               bottomSeparator="standard"
               rgOptions={locationOptions}
@@ -553,15 +567,15 @@ export function InstallPanel({
 
         <PanelSectionRow>
           <DropdownItem
-            label="Filename override"
-            description="Proxy filename the game loads."
+            label={t("Filename override")}
+            description={t("Proxy filename the game loads.")}
             disabled={busy}
             bottomSeparator="standard"
             rgOptions={proxies.map((name) => ({
               data: name,
               label:
                 recommendation?.matched && name === recommendation.filename
-                  ? `${name} — recommended`
+                  ? t("{name} — recommended", { name })
                   : name,
             }))}
             selectedOption={filename}
@@ -571,9 +585,8 @@ export function InstallPanel({
 
         {detail.ini_info?.legacy ? (
           <PanelSectionRow>
-            <Notice tone="warn" title="Existing config looks out of date">
-              Config uses old <Mono>FGType</Mono> key; upgrading migrates supported values while
-              keeping comments.
+            <Notice tone="warn" title={t("Existing config looks out of date")}>
+              {t("Config uses old FGType key; upgrading migrates supported values while keeping comments.")}
             </Notice>
           </PanelSectionRow>
         ) : null}
@@ -581,8 +594,10 @@ export function InstallPanel({
         {detail.install.installed ? null : (
           <PanelSectionRow>
             <ToggleField
-              label="Also install OptiPatcher"
-              description="Exposes DLSS/DLSS-FG inputs in supported games (e.g. RDR2) without GPU spoofing; harmless elsewhere."
+              label={t("Also install OptiPatcher")}
+              description={t(
+                "Exposes DLSS/DLSS-FG inputs in supported games (e.g. RDR2) without GPU spoofing; harmless elsewhere.",
+              )}
               checked={optipatcher}
               disabled={busy}
               bottomSeparator="standard"
@@ -593,8 +608,8 @@ export function InstallPanel({
 
         {detail.install.installed ? (
           <PanelSectionRow>
-            <Notice tone="info" title="Existing settings are preserved">
-              Upgrades keep your OptiScaler.ini and migrate supported settings.
+            <Notice tone="info" title={t("Existing settings are preserved")}>
+              {t("Upgrades keep your OptiScaler.ini and migrate supported settings.")}
             </Notice>
           </PanelSectionRow>
         ) : null}
@@ -602,8 +617,8 @@ export function InstallPanel({
         {detail.install.installed ? null : (
           <PanelSectionRow>
             <ToggleField
-              label="Keep existing OptiScaler.ini"
-              description="Keep settings from a prior install instead of writing defaults."
+              label={t("Keep existing OptiScaler.ini")}
+              description={t("Keep settings from a prior install instead of writing defaults.")}
               checked={preserveIni}
               disabled={busy}
               bottomSeparator="standard"
@@ -614,16 +629,17 @@ export function InstallPanel({
 
         {!detail.install.installed ? (
           <PanelSectionRow>
-            <Notice tone="info" title="Nothing gets lost">
-              Overwritten game files are backed up to <Mono>decky_optiscaler_backup_files/</Mono>{" "}
-              and restored on uninstall.
+            <Notice tone="info" title={t("Nothing gets lost")}>
+              {t(
+                "Overwritten game files are backed up to decky_optiscaler_backup_files/ and restored on uninstall.",
+              )}
             </Notice>
           </PanelSectionRow>
         ) : null}
 
         {!targetWritable ? (
           <PanelSectionRow>
-            <Notice tone="error" title="Folder is not writable">
+            <Notice tone="error" title={t("Folder is not writable")}>
               <Mono>{shortenPath(target)}</Mono>
             </Notice>
           </PanelSectionRow>
@@ -635,18 +651,18 @@ export function InstallPanel({
             disabled={
               busy || running || !targetWritable || launchUnavailable || requiredTargetMismatch
             }
-            description={running ? "Close the game first." : undefined}
+            description={running ? t("Close the game first.") : undefined}
             onClick={doInstall}
           >
             {busy
-              ? "Working…"
+              ? t("Working…")
               : detail.install.installed
                 ? !runtimeCurrent
-                  ? `Upgrade runtime as ${filename}`
+                  ? t("Upgrade runtime as {filename}", { filename })
                   : detail.install.filename === filename
-                    ? `Reinstall as ${filename}`
-                    : `Switch to ${filename}`
-                : `Install as ${filename}`}
+                    ? t("Reinstall as {filename}", { filename })
+                    : t("Switch to {filename}", { filename })
+                : t("Install as {filename}", { filename })}
           </ButtonItem>
         </PanelSectionRow>
       </PanelSection>
@@ -683,30 +699,29 @@ export function InstallPanel({
         />
       ) : null}
 
-      <PanelSection title="Steam Launch Options">
+      <PanelSection title={t("Steam Launch Options")}>
         <PanelSectionRow>
           <Notice tone={needsNoOverride ? "info" : "warn"}>
             {needsNoOverride ? (
-              <>
-                An <Mono>.asi</Mono> build is loaded by an ASI loader and needs no override.
-              </>
+              t("An .asi build is loaded by an ASI loader and needs no override.")
             ) : launchManualMergeRequired ? (
               <>
-                Current Steam options use complex shell syntax. Add this override manually:
+                {t("Current Steam options use complex shell syntax. Add this override manually:")}
                 <div style={{ marginTop: "6px" }}>
                   <Mono>{launchOptionFor(filename)}</Mono>
                 </div>
               </>
             ) : (
               <>
-                Proton loads its own <Mono>{filename}</Mono> without this override:
+                {t("Proton loads its own {filename} without this override:", { filename })}
                 <div style={{ marginTop: "6px" }}>
                   <Mono>{launchCommand}</Mono>
                 </div>
                 {launchNow === null && appid ? (
                   <div style={{ marginTop: "6px", opacity: 0.8 }}>
-                    Current Steam options could not be read, so Steam will not be overwritten
-                    automatically.
+                    {t(
+                      "Current Steam options could not be read, so Steam will not be overwritten automatically.",
+                    )}
                   </div>
                 ) : null}
               </>
@@ -720,21 +735,21 @@ export function InstallPanel({
               style={{ padding: "2px 0", width: "100%" }}
             >
               <KeyValue
-                label="Steam is passing"
+                label={t("Steam is passing")}
                 value={
                   !launchRead ? (
-                    "reading…"
+                    t("reading…")
                   ) : launchNow === null ? (
-                    "Steam would not say"
+                    t("Steam would not say")
                   ) : launchNow === "" ? (
-                    "nothing"
+                    t("nothing")
                   ) : (
                     <Mono>{launchNow}</Mono>
                   )
                 }
               />
               <KeyValue
-                label="Before the install"
+                label={t("Before the install")}
                 value={
                   !detail.install.installed ? (
                     "—"
@@ -742,10 +757,10 @@ export function InstallPanel({
                     detail.install.launch_record.value ? (
                       <Mono>{detail.install.launch_record.value}</Mono>
                     ) : (
-                      "nothing"
+                      t("nothing")
                     )
                   ) : (
-                    "not recorded"
+                    t("not recorded")
                   )
                 }
               />
@@ -765,21 +780,21 @@ export function InstallPanel({
               }
               onClick={() => void applyLaunchOptions()}
             >
-              Set launch options for me
+              {t("Set launch options for me")}
             </ButtonItem>
           </PanelSectionRow>
         ) : null}
         {appid && launchRead && launchNow === null ? (
           <PanelSectionRow>
             <ButtonItem layout="below" disabled={busy} onClick={() => void refreshLaunchOptions()}>
-              Retry reading Steam launch options
+              {t("Retry reading Steam launch options")}
             </ButtonItem>
           </PanelSectionRow>
         ) : null}
         {!appid ? (
           <PanelSectionRow>
             <Focusable style={{ fontSize: "12px", opacity: 0.7, padding: "4px 0" }}>
-              Custom folder game — add this override in your launcher.
+              {t("Custom folder game — add this override in your launcher.")}
             </Focusable>
           </PanelSectionRow>
         ) : null}

@@ -3,6 +3,7 @@ import { toaster } from "@decky/api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listAllGames } from "../api";
 import { lastPlayed } from "../hooks/useRunningGame";
+import { t as translate, useI18n } from "../i18n";
 import { resolveGame } from "../shortcuts";
 import type { Game, RunningGame } from "../types";
 import { Centered, Notice, Pill, RowButton } from "./Common";
@@ -30,6 +31,7 @@ export function GamesList({
   onOpenGame: (game: Game) => void;
   runningGame?: RunningGame | null;
 }) {
+  const { t } = useI18n();
   const [games, setGames] = useState<Game[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [shown, setShown] = useState(PAGE_SIZE);
@@ -103,35 +105,39 @@ export function GamesList({
         });
       } else {
         toaster.toast({
-          title: "Could not open running game",
-          body: "This game's install folder could not be found. Pick it from the list or add its folder under Libraries.",
+          title: t("Could not open running game"),
+          body: t(
+            "This game's install folder could not be found. Pick it from the list or add its folder under Libraries.",
+          ),
         });
       }
     } catch (exc) {
       toaster.toast({
-        title: "Could not open running game",
+        title: t("Could not open running game"),
         body: String(exc),
       });
     } finally {
       setOpeningRunning(false);
     }
-  }, [runningGame, runningMatch, openingRunning, onOpenGame]);
+  }, [runningGame, runningMatch, openingRunning, onOpenGame, t]);
 
   const runningBanner = runningGame ? (
-    <PanelSection title="Running now">
+    <PanelSection title={t("Running now")}>
       <RowButton
-        label={`Running now · ${runningGame.name}`}
+        label={t("Running now · {name}", { name: runningGame.name })}
         description={
           openingRunning
-            ? "Opening game settings…"
+            ? t("Opening game settings…")
             : runningMatch?.installed
-              ? `OptiScaler · ${runningMatch.filename} · Open settings`
-              : "Open OptiScaler setup and settings"
+              ? t("OptiScaler · {filename} · Open settings", {
+                  filename: runningMatch.filename ?? "",
+                })
+              : t("Open OptiScaler setup and settings")
         }
         right={
           <span>
-            <Pill tone="info">running</Pill>
-            {runningMatch?.installed ? <Pill tone="success">ON</Pill> : null}
+            <Pill tone="info">{t("running")}</Pill>
+            {runningMatch?.installed ? <Pill tone="success">{t("ON")}</Pill> : null}
           </span>
         }
         disabled={openingRunning}
@@ -144,15 +150,15 @@ export function GamesList({
     return (
       <>
         {runningBanner}
-        <PanelSection title="Games">
+        <PanelSection title={t("Games")}>
           <PanelSectionRow>
-            <Notice tone="error" title="Could not read your libraries">
+            <Notice tone="error" title={t("Could not read your libraries")}>
               {error}
             </Notice>
           </PanelSectionRow>
           <PanelSectionRow>
             <ButtonItem layout="below" onClick={() => void load()}>
-              Try again
+              {t("Try again")}
             </ButtonItem>
           </PanelSectionRow>
         </PanelSection>
@@ -164,7 +170,7 @@ export function GamesList({
     return (
       <>
         {runningBanner}
-        <Centered>Scanning your libraries…</Centered>
+        <Centered>{t("Scanning your libraries…")}</Centered>
       </>
     );
   }
@@ -175,9 +181,9 @@ export function GamesList({
   const setUpCount = games.filter((game) => game.installed).length;
   const anyPlayed = Array.from(played.values()).some((value) => value !== null);
   const tabs = [
-    ...(anyPlayed ? [{ id: "recent", title: "Recent" }] : []),
-    { id: "setup", title: "Set up", badge: setUpCount },
-    { id: "all", title: "All", badge: games.length },
+    ...(anyPlayed ? [{ id: "recent", title: t("Recent") }] : []),
+    { id: "setup", title: t("Set up"), badge: setUpCount },
+    { id: "all", title: t("All"), badge: games.length },
   ];
   /** Index of the first row of the most recently revealed page. */
   const anchorIndex = shown - PAGE_SIZE;
@@ -200,10 +206,10 @@ export function GamesList({
       <PanelSection>
         {visible.length === 0 ? (
           <PanelSectionRow>
-            <Notice tone="info" title={filter === "setup" ? "None set up yet" : "No games found"}>
+            <Notice tone="info" title={filter === "setup" ? t("None set up yet") : t("No games found")}>
               {filter === "setup"
-                ? "No game has OptiScaler installed yet. Pick one under All and set it up."
-                : "No games were detected in your Steam libraries. Add a folder under Libraries if your games live somewhere else."}
+                ? t("No game has OptiScaler installed yet. Pick one under All and set it up.")
+                : t("No games were detected in your Steam libraries. Add a folder under Libraries if your games live somewhere else.")}
             </Notice>
           </PanelSectionRow>
         ) : (
@@ -217,7 +223,7 @@ export function GamesList({
                     ? `OptiScaler · ${game.filename}`
                     : describePlayed(played.get(game.path)) ?? game.library ?? undefined
                 }
-                right={game.installed ? <Pill tone="success">ON</Pill> : null}
+                right={game.installed ? <Pill tone="success">{t("ON")}</Pill> : null}
                 onClick={() => onOpenGame(game)}
               />
             );
@@ -241,7 +247,10 @@ export function GamesList({
                 setShown((value) => value + PAGE_SIZE);
               }}
             >
-              Show next {Math.min(PAGE_SIZE, remaining)} of {remaining} more
+              {t("Show next {count} of {remaining} more", {
+                count: Math.min(PAGE_SIZE, remaining),
+                remaining,
+              })}
             </ButtonItem>
           </PanelSectionRow>
         ) : null}
@@ -253,7 +262,7 @@ export function GamesList({
               onActivate={() => setShown(PAGE_SIZE)}
               style={{ padding: "6px 0", fontSize: "12px", opacity: 0.7 }}
             >
-              Back to the first {PAGE_SIZE}
+              {t("Back to the first {count}", { count: PAGE_SIZE })}
             </Focusable>
           </PanelSectionRow>
         ) : null}
@@ -276,9 +285,11 @@ function filterGames(games: Game[], filter: string, played: Map<string, number |
 function describePlayed(when: number | null | undefined) {
   if (!when) return undefined;
   const days = Math.floor((Date.now() / 1000 - when) / 86400);
-  if (days <= 0) return "played today";
-  if (days === 1) return "played yesterday";
-  if (days < 30) return `played ${days} days ago`;
+  if (days <= 0) return translate("played today");
+  if (days === 1) return translate("played yesterday");
+  if (days < 30) return translate("played {days} days ago", { days });
   const months = Math.floor(days / 30);
-  return months === 1 ? "played a month ago" : `played ${months} months ago`;
+  return months === 1
+    ? translate("played a month ago")
+    : translate("played {months} months ago", { months });
 }

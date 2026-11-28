@@ -47,6 +47,7 @@ import { curatedLabel } from "../config/labels";
 import { optionById } from "../config/tabs";
 import { AUTO, effectiveValue, labelFor } from "../config/values";
 import { useLiveBackendSwitch } from "../hooks/useLiveBackendSwitch";
+import { useI18n } from "../i18n";
 import type {
   AutoPlan,
   ConfigValues,
@@ -212,6 +213,7 @@ export function BasicPanel({
   onEnableFsr4,
   onRestoreOfficialFsr4,
 }: Readonly<Props>) {
+  const { t } = useI18n();
   const live = reportedLive?.supported === true ? reportedLive : null;
   const bindingTarget = liveTargetDir ?? targetDir ?? null;
   const gameRunning = Boolean(
@@ -420,13 +422,15 @@ export function BasicPanel({
     <>
       <PanelSectionRow>
         <ValueDropdown
-          label="Method"
+          label={t("Method")}
           description={hint(
-            `${fgPreset?.description ?? "Choose which frame generator to use."} Takes effect on next launch.`,
+            t("{desc} Takes effect on next launch.", {
+              desc: fgPreset?.description ? t(fgPreset.description) : t("Choose frame generator."),
+            }),
           )}
           disabled={busy || !fgOn}
           bottomSeparator={automatic && fgOn && plannedFg ? "none" : "standard"}
-          options={FG_PRESETS.map((preset) => ({ data: preset.id, label: preset.label }))}
+          options={FG_PRESETS.map((preset) => ({ data: preset.id, label: t(preset.label) }))}
           selected={fgPreset?.id ?? `${rawFgInput} \u2192 ${rawFgOutput}`}
           describe={() =>
             `${curatedLabel("FrameGen.FGInput", rawFgInput) ?? rawFgInput} \u2192 ` +
@@ -443,10 +447,10 @@ export function BasicPanel({
       {automatic && fgOn && plannedFg ? (
         <PanelSectionRow>
           <div style={{ padding: "0 0 8px", fontSize: "12px", opacity: 0.85 }}>
-            Wiki FG path:{" "}
+            {t("Wiki FG path:")}{" "}
             <strong>
               {plannedFg.input === "nofg"
-                ? "no frame generation"
+                ? t("no frame generation")
                 : `${plannedFg.input_label} → ${plannedFg.output_label}`}
             </strong>
             <div style={{ opacity: 0.65, fontSize: "11px" }}>{plannedFg.source}</div>
@@ -459,22 +463,22 @@ export function BasicPanel({
   const handleRestoreOfficialFsr4 = () => {
     if (!onRestoreOfficialFsr4) return;
     const currentBuildLabel =
-      fsr4Build === "4.1.1b" ? "legacy FSR 4.1.1b" : "community FSR 4.1.2 Lite";
+      fsr4Build === "4.1.1b" ? t("legacy FSR 4.1.1b") : t("community FSR 4.1.2 Lite");
     showModal(
       <ConfirmModal
-        strTitle="Switch back to official FSR 3.X/4?"
-        strOKButtonText="Restore official FSR 4"
-        strCancelButtonText="Cancel"
+        strTitle={t("Switch back to official FSR 3.X/4?")}
+        strOKButtonText={t("Restore official FSR 4")}
+        strCancelButtonText={t("Cancel")}
         onCancel={() => setUpscalerResetKey((n) => n + 1)}
         onOK={() => {
           backendSwitch.clearSelection();
           setFsr4Error(null);
-          setFsr4BusyLabel("Restoring official FSR 3.X/4…");
+          setFsr4BusyLabel(t("Restoring official FSR 3.X/4…"));
           void onRestoreOfficialFsr4()
             .then(() => {
               toaster.toast({
-                title: "Official FSR 3.X/4 restored",
-                body: "Restored the bundled official DLL and applied official FSR 4 settings.",
+                title: t("Official FSR 3.X/4 restored"),
+                body: t("Restored the bundled official DLL and applied official FSR 4 settings."),
               });
             })
             .catch((error) => {
@@ -485,8 +489,10 @@ export function BasicPanel({
         }}
       >
         <div style={{ fontSize: "14px", lineHeight: 1.5 }}>
-          Currently using <strong>{currentBuildLabel}</strong>. Restores the bundled official
-          FidelityFX DLL and FSR 4 settings without changing frame generation.
+          {t(
+            "Currently using {build}. Restores the bundled official FidelityFX DLL and FSR 4 settings without changing frame generation.",
+            { build: currentBuildLabel },
+          )}
         </div>
       </ConfirmModal>,
     );
@@ -495,14 +501,19 @@ export function BasicPanel({
   return (
     <>
       {planned ? (
-        <PanelSection title="Settings mode">
+        <PanelSection title={t("Settings mode")}>
           <PanelSectionRow>
             <ToggleField
-              label="Automatic"
+              label={t("Automatic")}
               description={hint(
                 automatic
-                  ? `Applied from “${planned.game}” on setup, enable, or re-apply. Frame gen, multiplier, and upscaler stay yours.`
-                  : "Apply this game's wiki settings on setup, enable, or re-apply; frame gen, multiplier, and upscaler stay yours.",
+                  ? t(
+                      "Applied from “{game}” on setup, enable, or re-apply. Frame gen, multiplier, and upscaler stay yours.",
+                      { game: planned.game ?? "" },
+                    )
+                  : t(
+                      "Apply this game's wiki settings on setup, enable, or re-apply; frame gen, multiplier, and upscaler stay yours.",
+                    ),
               )}
               checked={automatic}
               disabled={busy || !onAutoChange}
@@ -515,7 +526,7 @@ export function BasicPanel({
               <div style={{ padding: "0 0 8px", fontSize: "12px", opacity: 0.8 }}>
                 {planned.settings.length > 0 ? (
                   <>
-                    Wiki sets{" "}
+                    {t("Wiki sets ")}
                     {planned.settings.map((item, index) => (
                       <span key={`${item.section}.${item.key}`}>
                         {index > 0 ? ", " : ""}
@@ -524,10 +535,10 @@ export function BasicPanel({
                         </Mono>
                       </span>
                     ))}
-                    . Turn off to customize all options.
+                    {t(". Turn off to customize all options.")}
                   </>
                 ) : (
-                  <>No special wiki settings needed. Turn off to customize all options.</>
+                  <>{t("No special wiki settings needed. Turn off to customize all options.")}</>
                 )}
               </div>
             </PanelSectionRow>
@@ -539,27 +550,28 @@ export function BasicPanel({
         <PanelSection>
           <PanelSectionRow>
             {reportedLive.can_install === true && reportedLive.asi_current === false ? (
-              <Notice tone="warn" title="Live control update available">
-                Live control module is outdated. Close the game and reinstall it under Setup →
-                Manual setup.
+              <Notice tone="warn" title={t("Live control update available")}>
+                {t(
+                  "Live control module is outdated. Close the game and reinstall it under Setup → Manual setup.",
+                )}
               </Notice>
             ) : (
-              <Notice tone="info" title="Live control is unavailable">
-                Not supported for this runtime — changes apply on next launch.
+              <Notice tone="info" title={t("Live control is unavailable")}>
+                {t("Not supported for this runtime — changes apply on next launch.")}
               </Notice>
             )}
           </PanelSectionRow>
         </PanelSection>
       ) : null}
 
-      <PanelSection title="Frame Generation">
+      <PanelSection title={t("Frame Generation")}>
         <PanelSectionRow>
           <ToggleField
-            label="Frame generation"
+            label={t("Frame generation")}
             description={hint(
               fgUnavailable
-                ? "Wiki reports no working FG input for this game."
-                : "Insert generated frames between rendered ones.",
+                ? t("Wiki reports no working FG input for this game.")
+                : t("Insert generated frames between rendered ones."),
             )}
             checked={fgOn}
             disabled={busy || fgUnavailable}
@@ -573,8 +585,8 @@ export function BasicPanel({
         {liveFg !== null ? (
           <PanelSectionRow>
             <div style={{ padding: "0 0 6px", fontSize: "12px", opacity: 0.85 }}>
-              In game:{" "}
-              {liveFg ? <Pill tone="success">ON</Pill> : <Pill tone="error">OFF</Pill>}
+              {t("In game:")}{" "}
+              {liveFg ? <Pill tone="success">{t("ON")}</Pill> : <Pill tone="error">{t("OFF")}</Pill>}
               {typeof live?.fps === "number" && live.fps > 0 ? (
                 <span style={{ opacity: 0.75 }}>{live.fps.toFixed(0)} fps</span>
               ) : null}
@@ -587,13 +599,13 @@ export function BasicPanel({
         {ffxUsable && ffxChoices.options.length > 0 ? (
           <PanelSectionRow>
             <ValueDropdown
-              label="FFX FG version"
+              label={t("FFX FG version")}
               description={hint(
                 ffxFixed
-                  ? "Only FFX generator offered by this game."
+                  ? t("Only FFX generator offered by this game.")
                   : ffxChoices.fromGame
-                    ? "FFX generators reported by this game."
-                    : "FidelityFX generator used by FSR FG.",
+                    ? t("FFX generators reported by this game.")
+                    : t("FidelityFX generator used by FSR FG."),
               )}
               disabled={busy || ffxFixed}
               bottomSeparator={ffxNotLive ? "none" : "standard"}
@@ -605,8 +617,10 @@ export function BasicPanel({
               }
               describe={(index) =>
                 index.startsWith("stale:") && ffxFgSelection
-                  ? `Previous choice: ${ffxFgSelection.label} (refresh and choose again)`
-                  : `Generator ${index} (not offered here)`
+                  ? t("Previous choice: {label} (refresh and choose again)", {
+                      label: ffxFgSelection.label,
+                    })
+                  : t("Generator {index} (not offered here)", { index })
               }
               onPick={(index) => {
                 const choice = ffxChoices.options.find((item) => item.data === index);
@@ -637,8 +651,8 @@ export function BasicPanel({
           <PanelSectionRow>
             <Notice tone="info">
               {fgSelectionIsStale || ffxFgResultRejected
-                ? "Graphics state changed or rejected this choice. Pick again when live control is ready."
-                : "Saved for next launch — could not switch FFX FG live."}
+                ? t("Graphics state changed or rejected this choice. Pick again when live control is ready.")
+                : t("Saved for next launch — could not switch FFX FG live.")}
             </Notice>
           </PanelSectionRow>
         ) : null}
@@ -646,11 +660,11 @@ export function BasicPanel({
         {multiplierOption ? (
           <PanelSectionRow>
             <ValueDropdown
-              label="Frame multiplier"
+              label={t("Frame multiplier")}
               description={
                 multiplierUsable
-                  ? hint("Generated frames per rendered frame.")
-                  : "Requires XeSS Frame Generation for >2X."
+                  ? hint(t("Generated frames per rendered frame."))
+                  : t("Requires XeSS Frame Generation for >2X.")
               }
               disabled={busy || !multiplierUsable}
               bottomSeparator="standard"
@@ -668,21 +682,23 @@ export function BasicPanel({
         ) : null}
       </PanelSection>
 
-      <PanelSection title="Upscaler">
+      <PanelSection title={t("Upscaler")}>
         <PanelSectionRow>
           <ValueDropdown
-            label="Override upscaler with"
+            label={t("Override upscaler with")}
             resetKey={upscalerResetKey}
             description={hint(
               int8Selected && !int8PresetMatches
-                ? "Custom INT8 setup. Review or restore DLL in Setup → Manual setup."
-                : upscalerPreset?.description ?? "Replaces the game's upscaler.",
+                ? t("Custom INT8 setup. Review or restore DLL in Setup → Manual setup.")
+                : upscalerPreset?.description
+                  ? t(upscalerPreset.description)
+                  : t("Replaces the game's upscaler."),
             )}
             disabled={busy}
             bottomSeparator="standard"
             options={upscalerChoices.map((preset) => ({
               data: preset.id,
-              label: preset.label,
+              label: t(preset.label),
             }))}
             selected={
               backendSwitch.switchSelectionNeedsRefresh &&
@@ -695,11 +711,16 @@ export function BasicPanel({
             }
             describe={(code) =>
               code.startsWith("stale:")
-                ? `Previous choice: ${UPSCALER_PRESETS.find((preset) => preset.id === code.slice(6))?.label ?? code.slice(6)} (refresh and choose again)`
+                ? t("Previous choice: {label} (refresh and choose again)", {
+                    label: t(
+                      UPSCALER_PRESETS.find((preset) => preset.id === code.slice(6))?.label ??
+                        code.slice(6),
+                    ),
+                  })
                 : code === "manual-int8"
                   ? fsr4Build === "4.1.1b"
-                    ? "FSR 4.1.1b (legacy)"
-                    : "FSR 4 INT8 (manual)"
+                    ? t("FSR 4.1.1b (legacy)")
+                    : t("FSR 4 INT8 (manual)")
                   : curatedLabel("Upscalers.Dx12Upscaler", code) ?? code
             }
             onPick={(id) => {
@@ -708,11 +729,12 @@ export function BasicPanel({
               setFsr4Error(null);
               if (preset.id === "fsr4-int8") {
                 if (gameRunning) {
-                  const message =
-                    "Close the game first before switching to community FSR 4.1.2 Lite.";
+                  const message = t(
+                    "Close the game first before switching to community FSR 4.1.2 Lite.",
+                  );
                   setFsr4Error(message);
                   setUpscalerResetKey((n) => n + 1);
-                  toaster.toast({ title: "Close the game first", body: message });
+                  toaster.toast({ title: t("Close the game first"), body: message });
                   return;
                 }
                 if (!onEnableFsr4) {
@@ -720,7 +742,7 @@ export function BasicPanel({
                   return;
                 }
                 backendSwitch.clearSelection();
-                setFsr4BusyLabel("Setting up community FSR 4.1.2 Lite…");
+                setFsr4BusyLabel(t("Setting up community FSR 4.1.2 Lite…"));
                 void onEnableFsr4()
                   .then(() => backendSwitch.setPicked(preset.id))
                   .catch((error) => {
@@ -732,11 +754,12 @@ export function BasicPanel({
               }
               if (preset.id === "fsr4" && isCustomOrLegacyFsr4Build) {
                 if (gameRunning) {
-                  const message =
-                    "Close the game first before switching back to official FSR 3.X/4.";
+                  const message = t(
+                    "Close the game first before switching back to official FSR 3.X/4.",
+                  );
                   setFsr4Error(message);
                   setUpscalerResetKey((n) => n + 1);
-                  toaster.toast({ title: "Close the game first", body: message });
+                  toaster.toast({ title: t("Close the game first"), body: message });
                   return;
                 }
                 if (onRestoreOfficialFsr4) {
@@ -752,7 +775,7 @@ export function BasicPanel({
         {upscalerChoices.some((preset) => preset.id === "fsr4-int8") ? (
           <PanelSectionRow>
             <div style={{ fontSize: "12px", color: "#b8bcbf", padding: "4px 0" }}>
-              Community Lite preset downloads a modified DLL — avoid in anti-cheat games.
+              {t("Community Lite preset downloads a modified DLL — avoid in anti-cheat games.")}
             </div>
           </PanelSectionRow>
         ) : null}
@@ -760,13 +783,13 @@ export function BasicPanel({
         {ffxUpsUsable && ffxUpsChoices.options.length > 0 ? (
           <PanelSectionRow>
             <ValueDropdown
-              label="FSR version"
+              label={t("FSR version")}
               description={hint(
                 ffxUpsFixed
-                  ? "Only FSR version offered by this game."
+                  ? t("Only FSR version offered by this game.")
                   : ffxUpsChoices.fromGame
-                    ? "FSR versions reported by this game."
-                    : "FSR version for the FidelityFX backend.",
+                    ? t("FSR versions reported by this game.")
+                    : t("FSR version for the FidelityFX backend."),
               )}
               disabled={busy || ffxUpsFixed}
               bottomSeparator={ffxUpsNotLive ? "none" : "standard"}
@@ -778,8 +801,10 @@ export function BasicPanel({
               }
               describe={(index) =>
                 index.startsWith("stale:") && ffxUpscalerSelection
-                  ? `Previous choice: ${ffxUpscalerSelection.label} (refresh and choose again)`
-                  : `Version ${index} (not offered here)`
+                  ? t("Previous choice: {label} (refresh and choose again)", {
+                      label: ffxUpscalerSelection.label,
+                    })
+                  : t("Version {index} (not offered here)", { index })
               }
               onPick={(index) => {
                 const choice = ffxUpsChoices.options.find((item) => item.data === index);
@@ -810,8 +835,8 @@ export function BasicPanel({
           <PanelSectionRow>
             <Notice tone="info">
               {ffxUpsSelectionIsStale || ffxUpsResultRejected
-                ? "Graphics state changed or rejected this choice. Pick again when live control is ready."
-                : "Saved for next launch — could not switch FSR version live."}
+                ? t("Graphics state changed or rejected this choice. Pick again when live control is ready.")
+                : t("Saved for next launch — could not switch FSR version live.")}
             </Notice>
           </PanelSectionRow>
         ) : null}
@@ -823,7 +848,7 @@ export function BasicPanel({
               disabled={backendSwitch.switching}
               onClick={() => void backendSwitch.applyUpscalerNow()}
             >
-              {backendSwitch.switching ? "Switching…" : "Switch now, without restarting"}
+              {backendSwitch.switching ? t("Switching…") : t("Switch now, without restarting")}
             </ButtonItem>
           </PanelSectionRow>
         ) : null}
@@ -834,7 +859,7 @@ export function BasicPanel({
         !backendSwitch.int8RestartOnly ? (
           <PanelSectionRow>
             <Notice tone="warn">
-              Graphics state changed — pick this upscaler again to switch live.
+              {t("Graphics state changed — pick this upscaler again to switch live.")}
             </Notice>
           </PanelSectionRow>
         ) : null}
@@ -843,15 +868,15 @@ export function BasicPanel({
           <PanelSectionRow>
             <Notice tone="info">
               {backendSwitch.pickedBinding?.saveFailed
-                ? "Save failed; fix the error and choose again."
+                ? t("Save failed; fix the error and choose again.")
                 : !backendSwitch.pickedConfigPersisted
                   ? backendSwitch.pickedBackendRevision !== null &&
                     backendSwitch.pickedBackendRevision !== undefined
-                    ? "Choice changed — pick again before switching."
-                    : "Saving choice before offering live switch…"
+                    ? t("Choice changed — pick again before switching.")
+                    : t("Saving choice before offering live switch…")
                   : !backendSwitch.pickedBinding?.context
-                    ? "Saved for next launch — pick again when live control is ready, or restart."
-                    : "Saved for next launch — cannot switch live right now."}
+                    ? t("Saved for next launch — pick again when live control is ready, or restart.")
+                    : t("Saved for next launch — cannot switch live right now.")}
             </Notice>
           </PanelSectionRow>
         ) : null}
@@ -866,39 +891,42 @@ export function BasicPanel({
           <PanelSectionRow>
             <Notice
               tone={fsr4Error ? "error" : "info"}
-              title={fsr4Error ? "FSR 4 change failed" : fsr4BusyLabel ?? undefined}
+              title={fsr4Error ? t("FSR 4 change failed") : fsr4BusyLabel ?? undefined}
             >
-              {fsr4Error ?? "Updating FidelityFX DLL and settings…"}
+              {fsr4Error ?? t("Updating FidelityFX DLL and settings…")}
             </Notice>
           </PanelSectionRow>
         ) : null}
 
         {int8Selected && !int8PresetMatches ? (
           <PanelSectionRow>
-            <Notice tone="info" title="Manual INT8 settings">
-              Files or settings differ from the community Lite preset. Close the game and select
-              FSR 3.X/4 or restore the bundled DLL in Setup.
+            <Notice tone="info" title={t("Manual INT8 settings")}>
+              {t(
+                "Files or settings differ from the community Lite preset. Close the game and select FSR 3.X/4 or restore the bundled DLL in Setup.",
+              )}
             </Notice>
           </PanelSectionRow>
         ) : needsInt8 || ffxUpsNeedsInt8 ? (
           <PanelSectionRow>
-            <Notice tone="info" title="FSR 4 on Steam Deck">
-              Official 4.1.2 is bundled (restore DLL and pick FSR 3.X/4), or try the experimental
-              community Lite preset on RDNA2 APUs.
+            <Notice tone="info" title={t("FSR 4 on Steam Deck")}>
+              {t(
+                "Official 4.1.2 is bundled (restore DLL and pick FSR 3.X/4), or try the experimental community Lite preset on RDNA2 APUs.",
+              )}
             </Notice>
           </PanelSectionRow>
         ) : fsr4Selected && !compact ? (
           <PanelSectionRow>
-            <Notice tone="info" title="FSR 4 selected">
-              Uses installed FSR 4 library (official 4.1.2 includes RDNA2/APU INT8). Verify the
-              active model with the in-game watermark.
+            <Notice tone="info" title={t("FSR 4 selected")}>
+              {t(
+                "Uses installed FSR 4 library (official 4.1.2 includes RDNA2/APU INT8). Verify the active model with the in-game watermark.",
+              )}
             </Notice>
           </PanelSectionRow>
         ) : null}
       </PanelSection>
 
       {compact ? (
-        <PanelSection title="Startup settings">{methodControls}</PanelSection>
+        <PanelSection title={t("Startup settings")}>{methodControls}</PanelSection>
       ) : null}
     </>
   );

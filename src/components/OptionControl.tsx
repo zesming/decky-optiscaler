@@ -2,6 +2,7 @@ import { DropdownItem, SliderField, TextField, ToggleField } from "@decky/ui";
 import { toaster } from "@decky/api";
 import { useEffect, useState } from "react";
 import { keyName } from "../config/keys";
+import { t as translate, useI18n } from "../i18n";
 import type { ConfigValues, LiveContext, OptionMeta } from "../types";
 import {
   AUTO,
@@ -33,10 +34,10 @@ function describe(option: OptionMeta, values: ConfigValues) {
   const parts: string[] = [];
   if (option.description) parts.push(option.description);
   if (option.type === "keycode") {
-    parts.push(`Key: ${keyName(effective)}.`);
+    parts.push(translate("Key: {name}.", { name: keyName(effective) }));
   }
   if (raw.toLowerCase() === AUTO) {
-    parts.push(`Auto — OptiScaler uses ${option.default}.`);
+    parts.push(translate("Auto — OptiScaler uses {value}.", { value: option.default }));
   }
   return parts.join(" ");
 }
@@ -58,33 +59,33 @@ function validateTextValue(option: OptionMeta, trimmed: string): string | null {
   if (option.type === "keycode") {
     const parsed = parseIntegerInput(trimmed);
     if (parsed === null || !Number.isInteger(parsed)) {
-      return "Enter a whole key code (for example 45 or 0x2d), -1 to disable, or auto.";
+      return translate("Enter a whole key code (for example 45 or 0x2d), -1 to disable, or auto.");
     }
     return null;
   }
   if (option.type === "int") {
     const parsed = parseIntegerInput(trimmed);
     if (parsed === null || !Number.isInteger(parsed)) {
-      return "Enter a whole number or auto.";
+      return translate("Enter a whole number or auto.");
     }
     if (option.min !== undefined && parsed < option.min) {
-      return `Must be at least ${option.min} (or auto).`;
+      return translate("Must be at least {min} (or auto).", { min: option.min });
     }
     if (option.max !== undefined && parsed > option.max) {
-      return `Must be at most ${option.max} (or auto).`;
+      return translate("Must be at most {max} (or auto).", { max: option.max });
     }
     return null;
   }
   if (option.type === "float") {
     const parsed = Number(trimmed);
     if (!Number.isFinite(parsed)) {
-      return "Enter a valid number or auto.";
+      return translate("Enter a valid number or auto.");
     }
     if (option.min !== undefined && parsed < option.min) {
-      return `Must be at least ${option.min} (or auto).`;
+      return translate("Must be at least {min} (or auto).", { min: option.min });
     }
     if (option.max !== undefined && parsed > option.max) {
-      return `Must be at most ${option.max} (or auto).`;
+      return translate("Must be at most {max} (or auto).", { max: option.max });
     }
     return null;
   }
@@ -92,6 +93,7 @@ function validateTextValue(option: OptionMeta, trimmed: string): string | null {
 }
 
 export function OptionControl({ option, values, onChange, runtimeChoices, disabled }: Props) {
+  const { t } = useI18n();
   const raw = rawValue(values, option);
   const effective = effectiveValue(values, option);
   const label = labelWithState(option, values);
@@ -136,9 +138,10 @@ export function OptionControl({ option, values, onChange, runtimeChoices, disabl
           data: choice,
           label:
             choice === AUTO
-              ? dynamicLabels?.[choice.toLowerCase()] ?? `Auto (${labelFor(option, option.default)})`
+              ? dynamicLabels?.[choice.toLowerCase()] ??
+                t("Auto ({label})", { label: labelFor(option, option.default) })
               : dynamicLabels?.[choice.toLowerCase()] ?? (runtimeChoices
-                ? `Index ${choice} (not reported by the current FFX runtime)`
+                ? t("Index {choice} (not reported by the current FFX runtime)", { choice })
                 : labelFor(option, choice)),
         }))}
         selectedOption={selected}
@@ -222,7 +225,10 @@ function TextOption({ option, raw, label, description, disabled, onChange }: Tex
     if (invalidReason) {
       setValidationError(invalidReason);
       setDraft(raw);
-      toaster.toast({ title: `Invalid ${option.label}`, body: invalidReason });
+      toaster.toast({
+        title: translate("Invalid {label}", { label: option.label }),
+        body: invalidReason,
+      });
       return;
     }
     setValidationError(null);
