@@ -1,9 +1,9 @@
-import { ButtonItem, PanelSection, PanelSectionRow } from "@decky/ui";
+import { ButtonItem, Field, PanelSection, PanelSectionRow } from "@decky/ui";
 import { openFilePicker, toaster } from "@decky/api";
 import { useCallback, useEffect, useState } from "react";
 import { addCustomLibrary, listLibraries, removeCustomLibrary } from "../api";
 import type { Library } from "../types";
-import { Centered, Mono, Notice, Pill, RowButton } from "./Common";
+import { Centered, Mono, Notice, Pill } from "./Common";
 
 /**
  * `FileSelectionType.FOLDER`. Spelled out rather than imported: it is a
@@ -20,13 +20,16 @@ const SELECT_FOLDER = 1;
  */
 export function LibraryBrowser() {
   const [libraries, setLibraries] = useState<Library[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const loadLibraries = useCallback(async () => {
+    setError(null);
     try {
-      setLibraries(await listLibraries());
-    } catch {
-      setLibraries([]);
+      const found = await listLibraries();
+      setLibraries(Array.isArray(found) ? found : []);
+    } catch (exc) {
+      setError(String(exc));
     }
   }, []);
 
@@ -55,10 +58,43 @@ export function LibraryBrowser() {
     }
   };
 
+  const removeFolder = async (library: Library) => {
+    setBusy(true);
+    try {
+      const result = await removeCustomLibrary(library.path);
+      if (result.ok) {
+        toaster.toast({ title: "Library removed", body: library.name });
+        await loadLibraries();
+      } else {
+        toaster.toast({
+          title: "Could not remove",
+          body: String(result.error ?? "Could not remove custom library."),
+        });
+      }
+    } catch (exc) {
+      toaster.toast({ title: "Could not remove", body: String(exc) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <>
       <PanelSection title="Game Libraries">
-        {libraries === null ? (
+        {error ? (
+          <>
+            <PanelSectionRow>
+              <Notice tone="error" title="Could not read your libraries">
+                {error}
+              </Notice>
+            </PanelSectionRow>
+            <PanelSectionRow>
+              <ButtonItem layout="below" disabled={busy} onClick={() => void loadLibraries()}>
+                Try again
+              </ButtonItem>
+            </PanelSectionRow>
+          </>
+        ) : libraries === null ? (
           <Centered>Looking for Steam libraries…</Centered>
         ) : libraries.length === 0 ? (
           <PanelSectionRow>
@@ -68,21 +104,23 @@ export function LibraryBrowser() {
           </PanelSectionRow>
         ) : (
           libraries.map((library) => (
-            <RowButton
-              key={library.path}
-              label={library.name}
-              description={
-                library.available ? <Mono>{library.path}</Mono> : "Folder is missing right now"
-              }
-              right={
+            <PanelSectionRow key={library.path}>
+              <Field
+                label={library.name}
+                description={
+                  library.available ? <Mono>{library.path}</Mono> : "Folder is missing right now"
+                }
+                focusable
+                bottomSeparator="standard"
+                childrenLayout="inline"
+                childrenContainerWidth="min"
+              >
                 <span>
                   {library.source === "custom" ? <Pill>custom</Pill> : null}
                   <Pill>{library.game_count}</Pill>
                 </span>
-              }
-              disabled
-              onClick={() => {}}
-            />
+              </Field>
+            </PanelSectionRow>
           ))
         )}
       </PanelSection>
@@ -104,10 +142,8 @@ export function LibraryBrowser() {
             <PanelSectionRow key={library.path}>
               <ButtonItem
                 layout="below"
-                onClick={async () => {
-                  await removeCustomLibrary(library.path);
-                  await loadLibraries();
-                }}
+                disabled={busy}
+                onClick={() => void removeFolder(library)}
               >
                 Remove “{library.name}”
               </ButtonItem>

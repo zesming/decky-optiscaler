@@ -111,15 +111,6 @@ export const FEATURED: Record<string, string[]> = {
   overlay: ["Menu.OverlayMenu", "Menu.ShowFps", "Log.LogToFile"],
 };
 
-/** Quick controls shown in the Quick Access panel while a game is running. */
-export const QUICK_KEYS = [
-  "FrameGen.Enabled",
-  "FrameGen.FGInput",
-  "FrameGen.FGOutput",
-  "Upscalers.Dx12Upscaler",
-  "Framerate.FramerateLimit",
-];
-
 const BY_ID = new Map<string, OptionMeta>();
 const BY_SECTION = new Map<string, OptionMeta[]>();
 

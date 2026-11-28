@@ -88,11 +88,17 @@ export function SettingsTab({ status }: Readonly<{ status: PayloadStatus | null 
     try {
       const result = await refreshWiki();
       setWiki(await getWikiStatus(false));
+      const succeeded = result.ok !== false && !result.meta?.error && result.count > 0;
       toaster.toast({
-        title: result.count > 0 ? "Compatibility list downloaded" : "Still could not download it",
-        body: result.count > 0
+        title: succeeded ? "Compatibility list downloaded" : "Could not refresh compatibility list",
+        body: succeeded
           ? `${result.count} entries.`
-          : String(result.meta?.error ?? "The wiki could not be reached."),
+          : String(
+              result.meta?.error ??
+                (result.count > 0
+                  ? "The wiki could not be reached. Using the cached list."
+                  : "The wiki could not be reached."),
+            ),
       });
     } catch (exc) {
       toaster.toast({ title: "Still could not download it", body: String(exc) });

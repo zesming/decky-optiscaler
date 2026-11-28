@@ -11,14 +11,6 @@ import type { LiveStatus } from "../types";
 import { KeyValue } from "./Common";
 
 /**
- * What the game is doing right now, read out of OptiScaler itself.
- *
- * Read-only on purpose. Changing things live belongs next to the control that
- * changes them — the frame-generation state sits with the toggle, and the
- * upscaler switch appears beside the upscaler dropdown once one is picked — so
- * this is only the report: frame rate and the upscaler that is actually up.
- */
-/**
  * One number, labelled, sized to be read at a glance over a running game.
  *
  * `min` is what decides how many fit on a line. The row wraps rather than
@@ -82,18 +74,10 @@ function Tile({
 }
 
 /**
- * The answers `LiveStats` gives, laid out to be read rather than scrolled past:
- * what the frame rate is, whether frame generation is on, and which upscaler
- * the game actually ended up with.
+ * Compact telemetry tiles for the ~310px Quick Access column.
  *
- * The Quick Access panel opens over a running game, so these sit at the top of
- * it and the controls that change them follow underneath.
- *
- * When a frame counter can be matched to both intervals, frame generation
- * splits its rate in two and both are shown. If only core intervals are
- * available, the panel says "present path FPS" (or the measured interval) and
- * does not turn one interval into a generated-frame multiplier. The actual FG
- * object state is also kept separate from the configured setting.
+ * Uses "Est. FPS" when only core intervals are reported (while LivePanel's
+ * diagnostic telemetry keeps the exact "Present path FPS" wording).
  */
 export function LiveTiles({ live }: { live: LiveStatus | null }) {
   if (!hasVerifiedLiveRuntime(live)) return null;
@@ -124,11 +108,11 @@ export function LiveTiles({ live }: { live: LiveStatus | null }) {
         </>
       ) : coreIntervals ? (
         presentPathFps !== null ? (
-          <Tile label="present path fps" value={presentPathFps.toFixed(1)} grow={0.9} min={98} />
+          <Tile label="Est. FPS" value={presentPathFps.toFixed(1)} grow={0.9} min={84} />
         ) : presentMs !== null ? (
           <Tile label="present interval" value={`${presentMs.toFixed(2)} ms`} grow={0.9} min={98} />
         ) : (
-          <Tile label="present path fps" value="—" grow={0.9} min={98} />
+          <Tile label="Est. FPS" value="—" grow={0.9} min={84} />
         )
       ) : (
         <Tile label="fps" value={rate(live.fps)} grow={0.7} min={76} />
@@ -136,8 +120,6 @@ export function LiveTiles({ live }: { live: LiveStatus | null }) {
       <Tile
         label="frame gen"
         value={fg}
-        // Frame generation on and not generating is the state that otherwise
-        // shows up as two identical frame rates and no reason for them.
         sub={
           rates && rates.base === null
             ? "no reading"
@@ -157,78 +139,136 @@ export function LiveTiles({ live }: { live: LiveStatus | null }) {
   );
 }
 
-export function LiveStats({ live }: { live: LiveStatus | null }) {
+/**
+ * Shared key-value telemetry list used by both LiveStats (player view) and
+ * LivePanel (diagnostic view). Uses the three-way frame-rate branch so
+ * `core_intervals` never renders a misleading "Frame rate: unknown" row.
+ */
+export function LiveTelemetryList({
+  live,
+  diagnostic = false,
+}: Readonly<{
+  live: LiveStatus | null;
+  diagnostic?: boolean;
+}>) {
   if (!hasVerifiedLiveRuntime(live) || !live) return null;
 
-  const upscalerName = liveUpscalerLabel(live) ?? "unknown";
-  // A status file written by an older build of the in-game plugin has none of
-  // these fields, so every one of them is treated as optional.
+  const ms = (value: number | null | undefined) =>
+    typeof value === "number" && value > 0 ? `${value.toFixed(2)} ms` : "—";
+  const fpsText = (value: number | null | undefined) =>
+    typeof value === "number" && value > 0 ? `${value.toFixed(1)} fps` : "—";
+
   const rates = liveFrameRates(live);
   const coreIntervals = live.telemetry_ready === true && live.telemetry_source === "core_intervals";
   const presentPathFps = livePresentPathFps(live);
-  // The counter on its own does not say which rate it counted, so what is
-  // labelled the frame rate here is the derived total wherever there is one.
-  const fps = coreIntervals
-    ? null
-    : rates?.total ?? (typeof live.fps === "number" ? live.fps : null);
+  const upscalerName = liveUpscalerLabel(live) ?? "unknown";
 
   return (
-    <PanelSection title="In-game now">
-      <PanelSectionRow>
-        <div style={{ padding: "2px 0" }}>
+    <div style={{ padding: "2px 0" }}>
+      {rates ? (
+        <>
           <KeyValue
-            label={rates ? "Frame rate, with FG" : "Frame rate"}
-            value={fps === null || fps <= 0 ? "unknown" : <b>{fps.toFixed(1)} fps</b>}
+            label={diagnostic ? "Presented rate" : "Frame rate, with FG"}
+            value={diagnostic ? fpsText(rates.total) : <b>{rates.total.toFixed(1)} fps</b>}
           />
-          {live.fg_enabled !== null ? (
-            <KeyValue
-              label="Frame generation active"
-              value={live.fg_enabled ? "on" : "off"}
-            />
-          ) : null}
-          {typeof live.configured_fg_enabled === "boolean" ? (
-            <KeyValue
-              label="Frame generation configured"
-              value={live.configured_fg_enabled ? "on" : "off"}
-            />
-          ) : null}
-          {coreIntervals ? (
-            <KeyValue
-              label="Present path FPS"
-              value={
-                presentPathFps === null
-                  ? "unavailable"
+          <KeyValue
+            label={diagnostic ? "Rendered rate" : "Rendered"}
+            value={
+              rates.base === null ? (
+                "not reported by the in-game plugin"
+              ) : diagnostic ? (
+                fpsText(rates.base)
+              ) : (
+                <>
+                  <b>{rates.base.toFixed(1)} fps</b>
+                  {rates.generating ? "" : " (no frames being generated)"}
+                </>
+              )
+            }
+          />
+        </>
+      ) : coreIntervals ? (
+        <>
+          <KeyValue
+            label="Present path FPS"
+            value={
+              presentPathFps === null
+                ? "unavailable"
+                : diagnostic
+                  ? fpsText(presentPathFps)
                   : <b>{presentPathFps.toFixed(1)} fps</b>
-              }
-            />
-          ) : null}
-          {live.ffx_fg_versions?.length ? (
-            <KeyValue
-              label="FFX frame generator"
-              value={liveFfxFgLabel(live) ?? "not identified by the runtime"}
-            />
-          ) : null}
-          {rates ? (
-            <KeyValue
-              label="Rendered"
-              value={
-                rates.base === null ? (
-                  "not reported by the in-game plugin"
-                ) : (
-                  <>
-                    <b>{rates.base.toFixed(1)} fps</b>
-                    {rates.generating ? "" : " (no frames being generated)"}
-                  </>
-                )
-              }
-            />
-          ) : null}
-          {coreIntervals && typeof live.presented_ms === "number" && live.presented_ms > 0 ? (
+            }
+          />
+          {!diagnostic && typeof live.presented_ms === "number" && live.presented_ms > 0 ? (
             <KeyValue
               label="Present interval"
               value={`${live.presented_ms.toFixed(2)} ms`}
             />
           ) : null}
+        </>
+      ) : (
+        <KeyValue
+          label={diagnostic ? "Frame counter rate" : "Frame rate"}
+          value={
+            diagnostic
+              ? fpsText(live.fps)
+              : typeof live.fps === "number" && live.fps > 0
+                ? <b>{live.fps.toFixed(1)} fps</b>
+                : "unknown"
+          }
+        />
+      )}
+
+      {live.fg_enabled !== null ? (
+        <KeyValue
+          label="Frame generation active"
+          value={live.fg_enabled ? "on" : "off"}
+        />
+      ) : null}
+      {typeof live.configured_fg_enabled === "boolean" ? (
+        <KeyValue
+          label="Frame generation configured"
+          value={live.configured_fg_enabled ? "on" : "off"}
+        />
+      ) : null}
+      {live.ffx_fg_versions?.length ? (
+        <KeyValue
+          label="FFX frame generator"
+          value={liveFfxFgLabel(live) ?? "not identified by the runtime"}
+        />
+      ) : null}
+
+      {diagnostic ? (
+        <>
+          {live.telemetry_ready === true ? (
+            <KeyValue
+              label="Intervals"
+              value={`${ms(live.presented_ms)} present · ${ms(live.rendered_ms)} fg`}
+            />
+          ) : null}
+          <KeyValue
+            label="In-game plugin"
+            value={
+              live.schema === null || live.schema === undefined
+                ? "did not report a version"
+                : `format ${live.schema}${
+                    live.asi_current === false
+                      ? " · older than the one shipped here"
+                      : live.asi_current
+                        ? " · current"
+                        : ""
+                  }`
+            }
+          />
+          {rates && !rates.generating ? (
+            <KeyValue
+              label="Frame generation"
+              value="on, but no frames are being generated"
+            />
+          ) : null}
+        </>
+      ) : (
+        <>
           <KeyValue label="Upscaler" value={upscalerName} />
           {live.pending_backend ? (
             <KeyValue
@@ -236,7 +276,18 @@ export function LiveStats({ live }: { live: LiveStatus | null }) {
               value={UPSCALER_LABELS[live.pending_backend] ?? live.pending_backend}
             />
           ) : null}
-        </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function LiveStats({ live }: { live: LiveStatus | null }) {
+  if (!hasVerifiedLiveRuntime(live) || !live) return null;
+  return (
+    <PanelSection title="In-game now">
+      <PanelSectionRow>
+        <LiveTelemetryList live={live} />
       </PanelSectionRow>
     </PanelSection>
   );

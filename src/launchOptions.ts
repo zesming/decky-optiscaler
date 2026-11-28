@@ -337,6 +337,17 @@ export function hasOverride(options: string | null, filename: string): boolean {
   return Boolean(assignment && targetModes(assignment.value, filename).some(pluginMode));
 }
 
+/** Whether every planned game flag is already present in Steam's launch options. */
+export function hasLaunchFlags(options: string | null, flags: string[]): boolean {
+  const wanted = flags.map((flag) => flag.trim()).filter(Boolean);
+  if (wanted.length === 0) return true;
+  if (!options) return false;
+  const args = gameArgumentTokens(options);
+  if (!args) return false;
+  const present = new Set(args.map((token) => token.raw));
+  return wanted.every((flag) => present.has(flag));
+}
+
 /**
  * The same launch options with our override taken out and nothing else.
  *

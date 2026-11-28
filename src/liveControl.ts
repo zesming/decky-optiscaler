@@ -111,16 +111,6 @@ export function liveFfxVersionChoices(
   });
 }
 
-/** Capture only an explicitly supported live action for the current target. */
-export function liveContextForAction(
-  status: LiveStatus | null | undefined,
-  target: string | null | undefined,
-  action: string,
-): LiveContext | null {
-  const context = currentLiveContext(status, target);
-  return context && status?.capabilities?.[action] === true ? context : null;
-}
-
 export function liveContextForField(
   status: LiveStatus | null | undefined,
   target: string | null | undefined,
@@ -343,7 +333,7 @@ export function liveStatusMessage(status: LiveStatus | null | undefined): LiveSt
     return {
       code: status.state === "legacy" ? "old" : "unknown",
       title: status.state === "legacy" ? "Live control is out of date" : "Live status is unknown",
-      detail: status.reason ?? "This status does not establish a current schema 7 session and capabilities.",
+      detail: status.reason ?? "Live control could not verify the running game's status.",
       tone: "warn",
       ready: false,
     };
@@ -388,7 +378,7 @@ export function liveStatusMessage(status: LiveStatus | null | undefined): LiveSt
     return {
       code: "unsupported",
       title: "This target is not safe to repair with live control",
-      detail: status.reason ?? "The managed runtime or installed module could not be verified for this target.",
+      detail: status.reason ?? "OptiScaler or its live-control module could not be verified for this game.",
       tone: "warn",
       ready: false,
     };
@@ -470,7 +460,7 @@ export function liveStatusMessage(status: LiveStatus | null | undefined): LiveSt
     return {
       code: legacyUnknown ? "unknown" : "unsupported",
       title: legacyUnknown ? "Live status is from an unknown module" : "Live control is unavailable",
-      detail: status.reason ?? "This runtime has no verified live-control capabilities.",
+      detail: status.reason ?? "Live control is not available for this OptiScaler runtime.",
       tone: "warn",
       ready: false,
     };
@@ -489,7 +479,7 @@ export function liveStatusMessage(status: LiveStatus | null | undefined): LiveSt
     return {
       code: "unknown",
       title: "Live status is not ready to accept changes",
-      detail: "Waiting for a fresh schema 7 status with a verified session and capabilities.",
+      detail: "Waiting for the running game to finish initializing live control.",
       tone: "info",
       ready: false,
     };
@@ -497,7 +487,7 @@ export function liveStatusMessage(status: LiveStatus | null | undefined): LiveSt
   return {
     code: "ready",
     title: "Connected to the running game",
-    detail: "Live configuration requests are available.",
+    detail: "Supported settings can apply while the game is running.",
     tone: "success",
     ready: true,
   };

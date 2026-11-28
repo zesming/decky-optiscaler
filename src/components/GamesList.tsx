@@ -1,8 +1,10 @@
 import { ButtonItem, Focusable, PanelSection, PanelSectionRow } from "@decky/ui";
+import { toaster } from "@decky/api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listAllGames } from "../api";
 import { lastPlayed } from "../hooks/useRunningGame";
-import type { Game } from "../types";
+import { resolveGame } from "../shortcuts";
+import type { Game, RunningGame } from "../types";
 import { Centered, Notice, Pill, RowButton } from "./Common";
 import { TabStrip } from "./TabStrip";
 
@@ -21,11 +23,18 @@ const PAGE_SIZE = 20;
  * will say — the previous "show only the ones set up" button could not help
  * with a game that is not set up yet, which is the whole reason to be here.
  */
-export function GamesList({ onOpenGame }: { onOpenGame: (game: Game) => void }) {
+export function GamesList({
+  onOpenGame,
+  runningGame,
+}: {
+  onOpenGame: (game: Game) => void;
+  runningGame?: RunningGame | null;
+}) {
   const [games, setGames] = useState<Game[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [shown, setShown] = useState(PAGE_SIZE);
   const [filter, setFilter] = useState("all");
+  const [openingRunning, setOpeningRunning] = useState(false);
   /** The first row of the page just revealed, so it can take focus. */
   const pageAnchor = useRef<HTMLDivElement | null>(null);
   const pendingFocus = useRef(false);
@@ -68,19 +77,97 @@ export function GamesList({ onOpenGame }: { onOpenGame: (game: Game) => void }) 
     return map;
   }, [games]);
 
+  const runningMatch = useMemo(() => {
+    if (!runningGame || !games) return null;
+    const id = String(runningGame.appid);
+    return games.find((game) => game.appid === id) ?? null;
+  }, [runningGame, games]);
+
+  const openRunningGame = useCallback(async () => {
+    if (!runningGame || openingRunning) return;
+    const appid = String(runningGame.appid);
+    if (runningMatch) {
+      onOpenGame({ ...runningMatch, appid });
+      return;
+    }
+    setOpeningRunning(true);
+    try {
+      const resolved = await resolveGame(runningGame.appid);
+      if (resolved.found && resolved.path) {
+        onOpenGame({
+          appid,
+          name: resolved.name ?? runningGame.name,
+          path: resolved.path,
+          source: "steam",
+          size_on_disk: 0,
+        });
+      } else {
+        toaster.toast({
+          title: "Could not open running game",
+          body: "This game's install folder could not be found. Pick it from the list or add its folder under Libraries.",
+        });
+      }
+    } catch (exc) {
+      toaster.toast({
+        title: "Could not open running game",
+        body: String(exc),
+      });
+    } finally {
+      setOpeningRunning(false);
+    }
+  }, [runningGame, runningMatch, openingRunning, onOpenGame]);
+
+  const runningBanner = runningGame ? (
+    <PanelSection title="Running now">
+      <RowButton
+        label={`Running now · ${runningGame.name}`}
+        description={
+          openingRunning
+            ? "Opening game settings…"
+            : runningMatch?.installed
+              ? `OptiScaler · ${runningMatch.filename} · Open settings`
+              : "Open OptiScaler setup and settings"
+        }
+        right={
+          <span>
+            <Pill tone="info">running</Pill>
+            {runningMatch?.installed ? <Pill tone="success">ON</Pill> : null}
+          </span>
+        }
+        disabled={openingRunning}
+        onClick={() => void openRunningGame()}
+      />
+    </PanelSection>
+  ) : null;
+
   if (error) {
     return (
-      <PanelSection title="Games">
-        <PanelSectionRow>
-          <Notice tone="error" title="Could not read your libraries">
-            {error}
-          </Notice>
-        </PanelSectionRow>
-      </PanelSection>
+      <>
+        {runningBanner}
+        <PanelSection title="Games">
+          <PanelSectionRow>
+            <Notice tone="error" title="Could not read your libraries">
+              {error}
+            </Notice>
+          </PanelSectionRow>
+          <PanelSectionRow>
+            <ButtonItem layout="below" onClick={() => void load()}>
+              Try again
+            </ButtonItem>
+          </PanelSectionRow>
+        </PanelSection>
+      </>
     );
   }
 
-  if (games === null) return <Centered>Scanning your libraries…</Centered>;
+  if (games === null) {
+    return (
+      <>
+        {runningBanner}
+        <Centered>Scanning your libraries…</Centered>
+      </>
+    );
+  }
 
   const filtered = filterGames(games, filter, played);
   const visible = filtered.slice(0, shown);
@@ -97,9 +184,12 @@ export function GamesList({ onOpenGame }: { onOpenGame: (game: Game) => void }) 
 
   return (
     <>
+      {runningBanner}
+
       <TabStrip
         tabs={tabs}
         marker="filter"
+        variant="filter"
         active={filter}
         onChange={(id) => {
           setFilter(id);
@@ -127,7 +217,7 @@ export function GamesList({ onOpenGame }: { onOpenGame: (game: Game) => void }) 
                     ? `OptiScaler · ${game.filename}`
                     : describePlayed(played.get(game.path)) ?? game.library ?? undefined
                 }
-                right={game.installed ? <Pill color="#2f6b3f">ON</Pill> : null}
+                right={game.installed ? <Pill tone="success">ON</Pill> : null}
                 onClick={() => onOpenGame(game)}
               />
             );
@@ -159,6 +249,7 @@ export function GamesList({ onOpenGame }: { onOpenGame: (game: Game) => void }) 
         {visible.length > PAGE_SIZE ? (
           <PanelSectionRow>
             <Focusable
+              onClick={() => setShown(PAGE_SIZE)}
               onActivate={() => setShown(PAGE_SIZE)}
               style={{ padding: "6px 0", fontSize: "12px", opacity: 0.7 }}
             >

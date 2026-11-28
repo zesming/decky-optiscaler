@@ -307,6 +307,7 @@ export function supportsOfficialInt8(ffx?: { version?: string | null } | null): 
 
 /** The archive is tuned for RDNA2 integrated GPUs, rather than all RDNA2 cards. */
 export function isRdna2Apu(gpu: GpuInfo | null | undefined): boolean {
+  if (typeof gpu?.is_rdna2_apu === "boolean") return gpu.is_rdna2_apu;
   return gpu?.vendor === "amd" && gpu.generation === "RDNA2" &&
     /steam\s*deck|van\s*gogh|jupiter|galileo|rembrandt|\b(?:680m|660m|610m)\b/i.test(
       [gpu.name, ...(gpu.names ?? [])].filter(Boolean).join(" ")

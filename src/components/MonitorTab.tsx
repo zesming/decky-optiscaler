@@ -2,14 +2,14 @@ import { ButtonItem, PanelSection, PanelSectionRow, ToggleField } from "@decky/u
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clearLog, getMonitor, setLogging } from "../api";
 import type { MonitorReport } from "../types";
-import { KeyValue, Mono, Notice, Pill } from "./Common";
+import { KeyValue, Mono, Notice, Pill, TONE_COLORS } from "./Common";
 
 const REFRESH_MS = 3000;
 
 const LEVEL_COLORS: Record<string, string> = {
-  error: "#e05c5c",
-  critical: "#e05c5c",
-  warning: "#e8a33d",
+  error: TONE_COLORS.error,
+  critical: TONE_COLORS.error,
+  warning: TONE_COLORS.warn,
   info: "#9fb4c7",
   debug: "#7d8b99",
   trace: "#6b7681",
@@ -18,36 +18,69 @@ const LEVEL_COLORS: Record<string, string> = {
 export function MonitorTab({
   targetDir,
   live,
+  readOnly = false,
+  onBeforeMutation,
   onNeedsRestart,
 }: {
   targetDir: string;
   live: boolean;
-  onNeedsRestart: () => void;
+  readOnly?: boolean;
+  onBeforeMutation?: () => Promise<void> | void;
+  onNeedsRestart: () => Promise<void> | void;
 }) {
   const [report, setReport] = useState<MonitorReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const timer = useRef<number | null>(null);
-
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      setReport(await getMonitor(targetDir));
-    } catch (exc) {
-      setError(String(exc));
-    } finally {
-      setLoading(false);
-    }
-  }, [targetDir]);
+  const mountedRef = useRef(true);
+  const requestSeqRef = useRef(0);
+  const reportRef = useRef<MonitorReport | null>(null);
+  reportRef.current = report;
 
   useEffect(() => {
-    void refresh();
-    if (!live) return;
-    timer.current = window.setInterval(() => void refresh(), REFRESH_MS);
+    mountedRef.current = true;
     return () => {
-      if (timer.current !== null) window.clearInterval(timer.current);
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const refresh = useCallback(
+    async (background = false) => {
+      const seq = ++requestSeqRef.current;
+      if (!background && reportRef.current === null) {
+        setLoading(true);
+      }
+      if (!background) {
+        setError(null);
+      }
+      try {
+        const next = await getMonitor(targetDir);
+        if (!mountedRef.current || requestSeqRef.current !== seq) return;
+        setReport(next);
+      } catch (exc) {
+        if (!mountedRef.current || requestSeqRef.current !== seq) return;
+        if (!background || reportRef.current === null) {
+          setError(String(exc));
+        }
+      } finally {
+        if (mountedRef.current && requestSeqRef.current === seq) {
+          setLoading(false);
+        }
+      }
+    },
+    [targetDir],
+  );
+
+  useEffect(() => {
+    void refresh(false);
+    if (!live) return;
+    timer.current = window.setInterval(() => void refresh(true), REFRESH_MS);
+    return () => {
+      if (timer.current !== null) {
+        window.clearInterval(timer.current);
+        timer.current = null;
+      }
     };
   }, [refresh, live]);
 
@@ -65,7 +98,7 @@ export function MonitorTab({
         </PanelSectionRow>
         {!loading ? (
           <PanelSectionRow>
-            <ButtonItem layout="below" disabled={busy} onClick={() => void refresh()}>
+            <ButtonItem layout="below" disabled={busy} onClick={() => void refresh(false)}>
               Try again
             </ButtonItem>
           </PanelSectionRow>
@@ -75,31 +108,34 @@ export function MonitorTab({
   }
 
   const runLogging = async (checked: boolean) => {
+    if (readOnly || busy) return;
     setBusy(true);
     setError(null);
     try {
+      await onBeforeMutation?.();
       const result = await setLogging(targetDir, checked);
       if (!result.ok) throw new Error(result.error ?? "Could not update logging.");
-      await refresh();
-      onNeedsRestart();
+      await refresh(false);
+      await onNeedsRestart();
     } catch (exc) {
-      setError(String(exc));
+      if (mountedRef.current) setError(String(exc));
     } finally {
-      setBusy(false);
+      if (mountedRef.current) setBusy(false);
     }
   };
 
   const runClear = async () => {
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
       const result = await clearLog(targetDir);
       if (!result.ok) throw new Error(result.error ?? "Could not clear the log.");
-      await refresh();
+      await refresh(false);
     } catch (exc) {
-      setError(String(exc));
+      if (mountedRef.current) setError(String(exc));
     } finally {
-      setBusy(false);
+      if (mountedRef.current) setBusy(false);
     }
   };
 
@@ -115,7 +151,7 @@ export function MonitorTab({
             <Notice tone="error" title="Monitoring action failed">{error}</Notice>
           </PanelSectionRow>
           <PanelSectionRow>
-            <ButtonItem layout="below" disabled={busy} onClick={() => void refresh()}>
+            <ButtonItem layout="below" disabled={busy} onClick={() => void refresh(false)}>
               Refresh log
             </ButtonItem>
           </PanelSectionRow>
@@ -126,9 +162,13 @@ export function MonitorTab({
         <PanelSectionRow>
           <ToggleField
             label="Write OptiScaler log"
-            description="Monitoring reads OptiScaler.log. Turning this on takes effect at the next game launch."
+            description={
+              readOnly
+                ? "Upgrade the OptiScaler runtime in Setup before changing this setting."
+                : "Monitoring reads OptiScaler.log. Turning this on takes effect at the next game launch."
+            }
             checked={loggingOn}
-            disabled={busy}
+            disabled={busy || readOnly}
             bottomSeparator="standard"
             onChange={(checked) => void runLogging(checked)}
           />
