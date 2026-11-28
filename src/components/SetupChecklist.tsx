@@ -247,6 +247,7 @@ export function SetupChecklist({
       launchWanted: string;
       targetDir?: string;
       allowUnmanaged?: boolean;
+      skipRecord?: boolean;
     },
   ): Promise<boolean> => {
     if (!appid) return false;
@@ -265,7 +266,7 @@ export function SetupChecklist({
       });
       return false;
     }
-    if (enabled && (installed || override?.targetDir)) {
+    if (enabled && !override?.skipRecord && (installed || override?.targetDir)) {
       const recorded = await recordPreviousLaunchOptions(appid, recordTarget);
       if (!recorded) {
         toaster.toast({
@@ -405,6 +406,7 @@ export function SetupChecklist({
           launchWanted: nextWanted,
           targetDir: detail.target,
           allowUnmanaged: true,
+          skipRecord: true,
         });
         if (!launchApplied) {
           await onChanged();

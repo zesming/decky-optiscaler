@@ -83,9 +83,29 @@ const box = (name: string) =>
 export const PanelSection = box("PanelSection");
 export const PanelSectionRow = box("PanelSectionRow");
 export const ButtonItem = box("ButtonItem");
-export const ToggleField = box("ToggleField");
+const ToggleBox = box("ToggleField");
+export function ToggleField(props: {
+  onChange?: (checked: boolean) => void;
+  checked?: boolean;
+  disabled?: boolean;
+  label?: React.ReactNode;
+  description?: React.ReactNode;
+  [key: string]: any;
+}) {
+  return <ToggleBox {...props} />;
+}
 
-export function SliderField(props: any) {
+export function SliderField(props: {
+  onChange?: (value: number) => void;
+  value?: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  disabled?: boolean;
+  label?: React.ReactNode;
+  description?: React.ReactNode;
+  [key: string]: any;
+}) {
   const { label, description, value, min, max, step, disabled, onChange } = props;
   return (
     <div
@@ -112,7 +132,15 @@ export function SliderField(props: any) {
   );
 }
 
-export function TextField(props: any) {
+export function TextField(props: {
+  onChange?: (event: React.ChangeEvent<HTMLInputElement>) => void;
+  onBlur?: (event: React.FocusEvent<HTMLInputElement>) => void;
+  value?: string;
+  disabled?: boolean;
+  label?: React.ReactNode;
+  description?: React.ReactNode;
+  [key: string]: any;
+}) {
   const { label, description, value, disabled, onChange, onBlur } = props;
   return (
     <div
@@ -153,7 +181,20 @@ export function TextField(props: any) {
  */
 const DropdownBox = box("DropdownItem");
 
-export function DropdownItem(props: any) {
+export interface SingleDropdownOption {
+  data: any;
+  label: React.ReactNode;
+}
+
+export function DropdownItem(props: {
+  rgOptions?: SingleDropdownOption[];
+  selectedOption?: any;
+  onChange?: (option: SingleDropdownOption) => void;
+  disabled?: boolean;
+  label?: React.ReactNode;
+  description?: React.ReactNode;
+  [key: string]: any;
+}) {
   const displayed = React.useRef<string | undefined>(undefined);
   if (displayed.current === undefined) {
     const match = (props.rgOptions ?? []).find((o: any) => o.data === props.selectedOption);
@@ -223,7 +264,7 @@ export function showModal(modal: any) {
   return { Close() {}, Update() {} };
 }
 export const Dropdown = box("Dropdown");
-export const Navigation = { Navigate() {}, CloseSideMenus() {} };
+export const Navigation = { Navigate(_path: string) {}, CloseSideMenus() {} };
 export const Router = { MainRunningApp: undefined as any, RunningApps: [] as any[] };
 export const staticClasses = { Title: "title" };
 
@@ -258,13 +299,13 @@ export function Tabs(props: any) {
 // the harness stands in for the webpack lookups it needs: nothing is found,
 // which is exactly the path the plugin has to survive.
 export const MenuItem = box("MenuItem");
-export function findModuleExport(_filter: (e: any) => boolean) {
+export function findModuleExport(_filter: (e: any) => boolean): any {
   return undefined;
 }
-export function findModuleByExport(_filter: (e: any) => boolean) {
+export function findModuleByExport(_filter: (e: any) => boolean): any {
   return undefined;
 }
-export function fakeRenderComponent(_fn: Function) {
+export function fakeRenderComponent(_fn: Function): any {
   return undefined;
 }
 /**

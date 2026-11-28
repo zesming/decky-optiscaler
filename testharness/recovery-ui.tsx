@@ -21,13 +21,21 @@ const planResult = {
   recommendation: { matched: false, list_available: true, notes: null, detail: {}, list_meta: { revision: "stable" } },
 };
 Object.assign(fixtures, {
-  get_game: () => gameDetail,
+  get_game: () => JSON.parse(JSON.stringify(gameDetail)),
   get_auto_plan: planResult,
+  wiki_status: { revision: "stable", stale: false, revalidating: false, error: null },
   get_live_status: { supported: false, attached: false, asi_installed: false, load_enabled: false },
   read_config: () => ({ ok: true, values: {}, runtime_current: true, fsr4_build: "bundled" }),
   get_monitor: { path: "", log_path: "", log_present: false, log_size: 0, log_modified: null,
     logging_enabled: null, state: {}, counts: {}, frame_generation: [], problems: [], recent: [], hints: [], configured: {} },
-  rollback_install: () => ({ ok: true, launch_options: rollbackAnswer }),
+  rollback_install: () => {
+    if (gameDetail.install?.rollback) gameDetail.install.rollback.launch_pending = true;
+    return { ok: true, launch_options: rollbackAnswer, launch_pending: true };
+  },
+  confirm_rollback_launch_options: () => {
+    if (gameDetail.install?.rollback) gameDetail.install.rollback.launch_pending = false;
+    return { ok: true };
+  },
   get_launch_options: (appid: string) => {
     const value = backendLaunchOptions.get(String(appid));
     return value == null
@@ -39,7 +47,13 @@ Object.assign(fixtures, {
   uninstall: () => uninstallAnswer,
 });
 
-function makeDetail(path: string, savedLaunch: string | null, recorded = true, metadata: string | null = savedLaunch) {
+function makeDetail(
+  path: string,
+  savedLaunch: string | null,
+  recorded = true,
+  metadata: string | null = savedLaunch,
+  launchPending = false,
+) {
   return {
     path, name: "Recovery Harness", target: `${path}/bin/x64`, target_is_saved: true,
     candidates: [], ini_info: { present: true, directory_generation: "1", legacy: false, keys: 1 }, wiki_entry: null,
@@ -53,7 +67,12 @@ function makeDetail(path: string, savedLaunch: string | null, recorded = true, m
       log_present: false, log_path: "", candidates: ["dxgi.dll"], extra_proxies: [],
       backup_dir: `${path}/backup`, backed_up: ["dxgi.dll"],
       launch_record: { recorded, value: recorded ? savedLaunch ?? "" : "" },
-      rollback: { available: true, version: "0.9.5", metadata: { launch_options: metadata } },
+      rollback: {
+        available: true,
+        version: "0.9.5",
+        launch_pending: launchPending,
+        metadata: { launch_options: metadata },
+      },
       fsr4: { files: {}, ready: false, required: [] }, reframework: { installed: false, revision: null, managed: false },
     },
   };
@@ -93,9 +112,18 @@ async function render(element: React.ReactElement) {
     },
   };
 }
+async function openTab(host: HTMLElement, id: string) {
+  const tabBtn = host.querySelector<HTMLElement>(`[data-tab-button="${id}"]`);
+  assert.ok(tabBtn, `missing tab button: ${id}`);
+  await act(async () => { tabBtn.click(); });
+  await pump();
+}
 async function renderGame(path: string, appid: string, detail: any) {
   Object.assign(gameDetail, detail);
-  return render(<GameDetail gamePath={path} gameName={detail.name} appid={appid} status={null} runningGame={null} onBack={() => {}} />);
+  const view = await render(<GameDetail gamePath={path} gameName={detail.name} appid={appid} status={null} runningGame={null} onBack={() => {}} />);
+  await waitFor(() => Boolean(view.host.querySelector('[data-tab-button="install"]')), "GameDetail tabs");
+  await openTab(view.host, "install");
+  return view;
 }
 async function renderChecklist(detail: any, appid: string, onChanged: () => Promise<void> | void = () => {}) {
   return render(<SetupChecklist
@@ -109,16 +137,54 @@ async function click(host: HTMLElement, label: string) {
   assert.ok(target, `missing button: ${label}`);
   await act(async () => { target!.click(); });
 }
+
+/** Mount the latest modal pushed to showModal() and click its ConfirmModal OK or Cancel button. */
+async function respondModal(
+  action: "ok" | "cancel",
+  beforeClick?: (modalHost: HTMLElement) => Promise<void> | void,
+) {
+  assert.ok(shownModals.length > 0, "expected a modal to be shown");
+  const modalElement = shownModals[shownModals.length - 1];
+  let closed = false;
+  const rendered = await render(
+    React.cloneElement(modalElement, { closeModal: () => { closed = true; } }),
+  );
+  try {
+    if (beforeClick) await beforeClick(rendered.host);
+    const btn = rendered.host.querySelector<HTMLElement>(
+      action === "ok" ? "[data-modal-ok]" : "[data-modal-cancel]",
+    );
+    assert.ok(btn, `missing ConfirmModal ${action} button`);
+    await act(async () => { btn.click(); await Promise.resolve(); });
+    assert.equal(closed, true, `ConfirmModal ${action} should invoke closeModal`);
+  } finally {
+    await rendered.unmount();
+  }
+}
+
 async function openRemove(host: HTMLElement) {
   const before = shownModals.length;
   await click(host, "Remove");
   await waitFor(() => shownModals.length > before, "Remove confirmation modal");
-  const modal = shownModals[shownModals.length - 1];
-  assert.equal(typeof modal.props.onConfirm, "function");
-  return modal;
+  return shownModals[shownModals.length - 1];
 }
-async function confirm(modal: any, action: "restore" | "clear") {
-  await act(async () => { modal.props.onConfirm(action, false); await Promise.resolve(); });
+
+async function confirmRemoveThroughModal(action: "restore" | "clear" | "cancel") {
+  if (action === "cancel") {
+    await respondModal("cancel");
+    return;
+  }
+  await respondModal("ok", async (modalHost) => {
+    if (action === "clear") {
+      // RemovePrompt defaults to the first choice (restore/clear); pick the desired choice if needed.
+      const clearToggle = [...modalHost.querySelectorAll<HTMLElement>('[data-mock="ToggleField"]')]
+        .find((node) => node.textContent?.includes("Remove OptiScaler's override"));
+      const toggleSpan = clearToggle?.querySelector<HTMLElement>("[data-toggle]");
+      if (toggleSpan && toggleSpan.getAttribute("data-checked") !== "true") {
+        await act(async () => { toggleSpan.click(); });
+      }
+    }
+  });
 }
 
 function steam(get: (appid: number) => string, setter: (appid: number, value: string) => void) {
@@ -129,16 +195,37 @@ async function run() {
   const saved = "gamemoderun %command% -dx12";
   const path = "/games/recovery-restore";
   const appid = "9410041";
-  const detail = makeDetail(path, saved, true, saved);
+  const detail = makeDetail(path, saved, true, saved, false);
   let current = 'WINEDLLOVERRIDES="dxgi=n,b" %command%';
   let setterCalls: string[] = [];
   steam(() => current, (_id, value) => { setterCalls.push(value); throw new Error("Steam rejected options"); });
   rollbackAnswer = saved;
-  fixtures.rollback_install = () => ({ ok: true, launch_options: rollbackAnswer });
+  fixtures.rollback_install = () => {
+    gameDetail.install.rollback.launch_pending = true;
+    return { ok: true, launch_options: rollbackAnswer, launch_pending: true };
+  };
   const failedRestore = await renderGame(path, appid, detail);
   await waitFor(() => Boolean(button(failedRestore.host, "Restore previous install")), "recovery action");
+  // [UI-02]: A normal Steam game with a restore point (launch_pending=false) must NOT show the
+  // "Apply saved launch options" warning or button.
+  assert.equal(
+    button(failedRestore.host, "Apply saved launch options"),
+    undefined,
+    "normal Steam game with restore point must not permanently show Apply saved launch options",
+  );
+  // [UI-12]: Clicking Restore previous install opens a ConfirmModal; Cancel must not call rollback_install.
   const rollbackCalls = count("rollback_install", detail.install.path);
+  shownModals.length = 0;
   await click(failedRestore.host, "Restore previous install");
+  await waitFor(() => shownModals.length === 1, "Restore ConfirmModal");
+  await respondModal("cancel");
+  await pump();
+  assert.equal(count("rollback_install", detail.install.path), rollbackCalls, "cancelling Restore modal must not roll back");
+
+  shownModals.length = 0;
+  await click(failedRestore.host, "Restore previous install");
+  await waitFor(() => shownModals.length === 1, "Restore ConfirmModal (confirm)");
+  await respondModal("ok");
   await waitFor(() => {
     const retry = button(failedRestore.host, "Retry launch options");
     return Boolean(retry && retry.getAttribute("data-disabled") !== "true");
@@ -146,27 +233,56 @@ async function run() {
   assert.ok(count("rollback_install", detail.install.path) > rollbackCalls, "restore must use the backend snapshot");
   assert.equal(setterCalls[0], saved);
   assert.ok(failedRestore.host.textContent?.includes("Steam rejected the launch options"));
+  // [UI-02]: Only one error banner (the top blockingBar), never a duplicate error Notice inside RecoverySection.
+  assert.equal(
+    failedRestore.host.textContent?.split("Steam rejected the launch options").length,
+    2,
+    "restoreError must appear once (no duplicate red banner)",
+  );
   await failedRestore.unmount();
 
+  // After remount with persisted launch_pending=true, RecoverySection shows "Apply saved launch options",
+  // and clicking it requires ConfirmModal confirmation (Cancel = no-op, OK = writes Steam & clears marker).
   const reopened = await renderGame(path, appid, detail);
   await waitFor(() => Boolean(button(reopened.host, "Apply saved launch options")), "saved launch action after remount");
+  const writesBeforeApply = setterCalls.length;
+  shownModals.length = 0;
+  await click(reopened.host, "Apply saved launch options");
+  await waitFor(() => shownModals.length === 1, "Apply saved launch ConfirmModal (cancel)");
+  await respondModal("cancel");
+  assert.equal(setterCalls.length, writesBeforeApply, "cancelling Apply saved launch options must not overwrite Steam");
+
+  // Now let Steam accept the saved launch options and confirm via ConfirmModal OK.
+  steam(() => current, (_id, value) => { setterCalls.push(value); current = value; });
+  const confirmCallsBefore = count("confirm_rollback_launch_options", path);
+  shownModals.length = 0;
+  await click(reopened.host, "Apply saved launch options");
+  await waitFor(() => shownModals.length === 1, "Apply saved launch ConfirmModal (ok)");
+  await respondModal("ok");
+  await waitFor(() => count("confirm_rollback_launch_options", path) > confirmCallsBefore, "confirm_rollback_launch_options call");
+  assert.equal(current, saved, "OK on Apply saved launch options writes the saved value");
+  await waitFor(() => !button(reopened.host, "Apply saved launch options"), "Apply button clears once confirmed");
   await reopened.unmount();
 
   const nullPath = "/games/recovery-null-options";
-  const nullDetail = makeDetail(nullPath, saved, true, null);
+  const nullDetail = makeDetail(nullPath, saved, true, null, false);
   current = "user wrapper %command% -from-steam";
   setterCalls = [];
   rollbackAnswer = null;
   fixtures.rollback_install = () => ({ ok: true, launch_options: null });
   const nullRestore = await renderGame(nullPath, "9410042", nullDetail);
   await waitFor(() => Boolean(button(nullRestore.host, "Restore previous install")), "null-option recovery action");
+  shownModals.length = 0;
   await click(nullRestore.host, "Restore previous install");
+  await waitFor(() => shownModals.length === 1, "null-option Restore ConfirmModal");
+  await respondModal("ok");
   await waitFor(() => nullRestore.host.textContent?.includes("restore it manually") === true &&
     button(nullRestore.host, "Restore previous install")?.getAttribute("data-disabled") !== "true", "manual launch guidance after reload");
   assert.deepEqual(setterCalls, [], "an unknown saved launch value must not clear Steam");
   assert.equal(current, "user wrapper %command% -from-steam");
   await nullRestore.unmount();
 
+  // [TS-05]: Verify RemovePrompt ConfirmModal Cancel does nothing, and OK executes removal flow.
   const removePath = "/games/remove-setter-failure";
   const removeApp = "9410043";
   const removeDetail = makeDetail(removePath, saved);
@@ -176,8 +292,15 @@ async function run() {
   uninstallAnswer = { ok: true };
   const keepFiles = await renderChecklist(removeDetail, removeApp);
   shownModals.length = 0;
-  const rejectedModal = await openRemove(keepFiles.host);
-  await confirm(rejectedModal, "restore");
+  await openRemove(keepFiles.host);
+  await confirmRemoveThroughModal("cancel");
+  await pump();
+  assert.equal(setterCalls.length, 0, "cancelling RemovePrompt must not touch Steam launch options");
+  assert.equal(count("uninstall", `${removePath}/bin/x64`), 0, "cancelling RemovePrompt must not uninstall");
+
+  shownModals.length = 0;
+  await openRemove(keepFiles.host);
+  await confirmRemoveThroughModal("restore");
   await waitFor(() => keepFiles.host.textContent?.includes("original launch record is intact") ?? false, "remove setter rejection");
   assert.equal(count("uninstall", `${removePath}/bin/x64`), 0);
   assert.equal(removeDetail.install.launch_record.value, saved);
@@ -193,8 +316,8 @@ async function run() {
   (globalThis as any).SteamClient = { Apps: { SetAppLaunchOptions: (_id: number, value: string) => unknownWrites.push(value) } };
   const retrying = await renderChecklist(unknownDetail, unknownApp);
   shownModals.length = 0;
-  const unknownModal = await openRemove(retrying.host);
-  await confirm(unknownModal, "restore");
+  await openRemove(retrying.host);
+  await confirmRemoveThroughModal("restore");
   await waitFor(() => retrying.host.textContent?.includes("current value is unknown") ?? false, "unknown Steam value guard");
   assert.equal(count("uninstall", `${unknownPath}/bin/x64`), 0);
   assert.deepEqual(unknownWrites, []);
@@ -233,8 +356,8 @@ async function run() {
   uninstallAnswer = { ok: true };
   const stripRetry = await renderChecklist(stripDetail, stripApp);
   shownModals.length = 0;
-  const stripModal = await openRemove(stripRetry.host);
-  await confirm(stripModal, "clear");
+  await openRemove(stripRetry.host);
+  await confirmRemoveThroughModal("clear");
   await waitFor(() => stripRetry.host.textContent?.includes("Steam rejected the launch-options change") ?? false, "strip-only setter rejection");
   assert.equal(count("uninstall", `${stripPath}/bin/x64`), 0);
   current = 'WINEDLLOVERRIDES="dxgi=n,b" lsfg-run %command% -old -new';
@@ -258,9 +381,9 @@ async function run() {
   let changed = 0;
   const refreshFailure = await renderChecklist(finalDetail, finalApp, async () => { changed += 1; throw new Error("refresh failed"); });
   shownModals.length = 0;
-  const finalModal = await openRemove(refreshFailure.host);
+  await openRemove(refreshFailure.host);
   const beforeUninstall = count("uninstall", `${finalPath}/bin/x64`);
-  await confirm(finalModal, "restore");
+  await confirmRemoveThroughModal("restore");
   await waitFor(() => count("uninstall", `${finalPath}/bin/x64`) > beforeUninstall && changed === 1 &&
     button(refreshFailure.host, "Remove")?.getAttribute("data-disabled") !== "true", "post-remove refresh failure");
   assert.deepEqual(finalWrites, [saved], "a refresh error after successful removal must not restore the old override");
@@ -289,6 +412,7 @@ void (async () => {
   if (failures.length || warnings.length) {
     console.error(`recovery UI harness failed (${failures.length} failures, ${warnings.length} React warnings)`);
     failures.forEach((failure) => console.error(`  ${failure}`));
+    warnings.forEach((warning) => console.error(`  warn: ${warning}`));
     process.exitCode = 1;
   }
 })();

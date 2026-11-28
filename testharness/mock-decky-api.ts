@@ -29,12 +29,15 @@ export const toaster = {
     toasts.push(payload);
   },
 };
-export const routerHook = { addRoute() {}, removeRoute() {} };
+export const routerHook = {
+  addRoute(_path: string, _component: any, _props?: any) {},
+  removeRoute(_path: string) {},
+};
 export function definePlugin(factory: any) {
   return factory();
 }
-export function addEventListener() {}
-export function removeEventListener() {}
+export function addEventListener(_event: string, _listener: (...args: any[]) => void) {}
+export function removeEventListener(_event: string, _listener: (...args: any[]) => void) {}
 
 export type FilePickerResult = { path: string; realpath: string };
 export type FilePickerHandler = (

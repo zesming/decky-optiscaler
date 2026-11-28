@@ -60,6 +60,7 @@ HARNESS=use-config.tsx node testharness/build-and-run.mjs
 HARNESS=launch-options.tsx node testharness/build-and-run.mjs
 HARNESS=recovery-ui.tsx node testharness/build-and-run.mjs
 HARNESS=auto-upgrade.tsx node testharness/build-and-run.mjs
+HARNESS=ui-flows.tsx node testharness/build-and-run.mjs
 python3 scripts/package.py
 python3 scripts/verify_package.py 'out/Decky OptiScaler.zip'
 ```
