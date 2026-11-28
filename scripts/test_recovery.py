@@ -594,7 +594,7 @@ with installer.target_transaction(target, require_stopped=True):
         self.assertTrue(rolled['ok'], rolled)
         self.assertEqual(rolled['launch_options'], 'LSFG=1 %command%')
         self.assertEqual(self.service.settings.snapshot_game(game_path),
-                         {'target': 'old target', 'auto': False, 'experiment': None})
+                         {'target': 'old target', 'auto': False})
         self.assertTrue(self.service.settings.get_pref('auto_mode:/games/other'))
 
     def test_snapshot_restores_originals_first_adopted_after_snapshot(self):
@@ -678,12 +678,12 @@ with installer.target_transaction(target, require_stopped=True):
     def test_rollback_commit_marker_failure_restores_game_preferences(self):
         self.install()
         game = '/games/rollback-commit-failure'
-        snapshot_settings = {'target': 'snapshot target', 'auto': False, 'experiment': False}
+        snapshot_settings = {'target': 'snapshot target', 'auto': False}
         restorepoint.create(self.game, {
             'game_path': game, 'game_settings': snapshot_settings,
             'launch_options': 'snapshot options',
         })
-        before_settings = {'target': 'current target', 'auto': True, 'experiment': True}
+        before_settings = {'target': 'current target', 'auto': True}
         self.service.settings.restore_game(game, before_settings)
         before_files = tree(self.game)
 
@@ -697,7 +697,7 @@ with installer.target_transaction(target, require_stopped=True):
         root = self.root / 'Phantom Blade Zero'
         target = self.prepare_pbz_install(root)
         game = str(root)
-        before_settings = {'target': 'current target', 'auto': True, 'experiment': False}
+        before_settings = {'target': 'current target', 'auto': True}
         self.service.settings.restore_game(game, before_settings)
         before_files = tree(target)
 
@@ -718,11 +718,11 @@ with installer.target_transaction(target, require_stopped=True):
 
     def test_uninstall_commit_marker_failure_restores_game_preferences(self):
         game = '/games/uninstall-commit-failure'
-        original_settings = {'target': 'original target', 'auto': False, 'experiment': True}
+        original_settings = {'target': 'original target', 'auto': False}
         self.service.settings.restore_game(game, original_settings)
         installed = asyncio.run(self.service.install(str(self.game), game_path=game))
         self.assertTrue(installed['ok'], installed)
-        before_settings = {'target': 'current target', 'auto': True, 'experiment': False}
+        before_settings = {'target': 'current target', 'auto': True}
         self.service.settings.restore_game(game, before_settings)
         before_files = tree(self.game)
 
@@ -739,7 +739,7 @@ with installer.target_transaction(target, require_stopped=True):
                                 launch_options='LSFG=1 %command%', auto_mode=False))
         self.assertFalse(result['ok'], result)
         self.assertEqual(tree(self.game), self.original)
-        self.assertEqual(self.service.settings.snapshot_game(game), {'target': None, 'auto': None, 'experiment': None})
+        self.assertEqual(self.service.settings.snapshot_game(game), {'target': None, 'auto': None})
 
     def test_actual_old_runtime_requires_complete_prepared_snapshot(self):
         self.install()
@@ -1395,14 +1395,14 @@ with installer.target_transaction(target, require_stopped=True):
         self.service.settings.set_target(game, 'old target')
         self.service.settings.set_pref('auto_mode:' + game, True)
         original_settings = self.service.settings.path.read_bytes()
-        replace = Path.replace; failed = False
+        replace = os.replace; failed = False
         def refuse(path, destination):
             nonlocal failed
             if Path(destination) == self.service.settings.path and not failed:
                 failed = True
                 raise OSError('injected settings commit failure')
             return replace(path, destination)
-        with patch.object(Path, 'replace', new=refuse):
+        with patch('os.replace', side_effect=refuse):
             result = asyncio.run(self.service.install(str(self.game), game_path=game,
                                 launch_options='LSFG=1 %command%', auto_mode=False))
         self.assertTrue(failed)
@@ -1616,7 +1616,8 @@ with installer.target_transaction(target, require_stopped=True):
                     return {'recommendation': {}, 'plan': {'available': True, 'filename': 'dxgi.dll',
                         'optipatcher': False, 'settings': [], 'framegen': {'input': 'fsrfg', 'output': 'fsr3'}}}
                 self.service.get_auto_plan = AsyncMock(side_effect=plan)
-                await self.service._mutation_lock.acquire()
+                target_lock = self.service._target_lock(str(self.game))
+                await target_lock.acquire()
                 try:
                     coro = (self.service.apply_auto_settings(str(self.game), game, 'Test') if operation == 'apply'
                             else self.service.auto_install(str(self.game), game, 'Test'))
@@ -1625,7 +1626,7 @@ with installer.target_transaction(target, require_stopped=True):
                     await asyncio.sleep(0)
                     ini.set('FrameGen', 'FGInput', fg_input); ini.set('FrameGen', 'FGOutput', fg_output); ini.save()
                 finally:
-                    self.service._mutation_lock.release()
+                    target_lock.release()
                 result = await task
                 self.assertTrue(result['ok'], result)
                 values = IniFile(self.game / constants.INI_NAME)
