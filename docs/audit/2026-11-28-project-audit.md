@@ -424,7 +424,7 @@
 - 修复建议：将 `inifile.py:29` 与 `live.py:367` 读取编码统一改为 `encoding="utf-8-sig", errors="replace"`，写盘保持无 BOM `encoding="utf-8"`（`CSimpleIniA` 与全仓解析器原生兼容无 BOM，代价仅是编辑后去掉原 BOM），并补充 UTF-8 BOM 首节回归单测。
 
 #### [CD-16] `asi/live.cpp` 与 `asi/directory.h` 使用固定 `MAX_PATH` 缓冲区且启动校验漏检 `.status.tmp` 长度
-- 维度：代码 | 严重度：S3 | 工作量：S | 置信度：高 | 状态：已修复（`b1a4cd2`）
+- 维度：代码 | 严重度：S3 | 工作量：S | 置信度：高 | 状态：已修复（`b1a4cd2`, `7d8be8c`）
 - 位置：asi/directory.h:8, 55-66，asi/live.cpp:619-629, 665-670, 710-720
 - 现象：`OwnControlDirectory()` 校验 `.status`（28 字符）拼接后 `< 260`，未校验 `WriteStatus()` 使用的 `.status.tmp`（32 字符）；当含 `\\?\` 前缀的规范化目录长为 226–229 字符时，启动通过但状态文件静默停写。
 - 依据：`asi/directory.h:59-64`、`asi/live.cpp:620, 665` 精确长度核算。
@@ -589,3 +589,21 @@
   8. `src/components/GameDetail.tsx`：835 行
   9. `py_modules/optiscaler/restorepoint.py`：766 行（`_validate_entry_inventory` CC=47）
   10. `src/components/InstallPanel.tsx`：704 行
+
+### C. 修复后验证与 Steam Deck 实机交付记录
+
+- **修复范围**：全部 **52/52** 条审查项已修复（含 `CD-06`、`CD-10` 占位项），并在实机验证基础上额外落地：
+  - `7d8be8c`：将上一发布版 0.0.9 的 Live ASI SHA-256 纳入 `UPGRADE_LIVE_ASI_SHA256` 并补齐单测，支持旧版无缝升级与卸载；
+  - `897f951`：在 `BasicPanel` 为可升级旧版 Live ASI 提供明确引导，同时精简设置与安装向导中的冗长表述；
+  - `3b0a867`、`dd9dc73`：新增自动识别 Steam / 系统语言的自然简体中文（`zh-CN`）界面（非简体中文默认英文）与「插件设置 → `Language / 语言`」即时切换器。
+- **本地全量验证**：
+  - 生成物与桥校验：`generate_schema.py`、`generate_asi_layout.py` diff 为空，`live_metadata.py --check`、`verify_runtime_profile.py` 全部通过；
+  - 编译与类型检查：`npx tsc --noEmit`、`npx tsc -p tsconfig.test.json --noEmit`、`npx rollup -c` 均 0 错误通过；
+  - 后端 6 套测试：`test_units.py`、`test_fsr4.py`、`test_recovery.py`、`test_live.py`、`test_live_rpc.py`、`selftest.py` 全部通过；
+  - 前端 9 套 UI harness（`run.tsx`、`all-options.tsx`、`live-fields.tsx`、`use-config.tsx`、`launch-options.tsx`、`recovery-ui.tsx`、`auto-upgrade.tsx`、`ui-flows.tsx`、`i18n.tsx`）：全部通过，React 错误与警告均为 0；
+  - 离线打包：`scripts/package.py` 与 `scripts/verify_package.py 'out/Decky OptiScaler.zip'`（83.9 MB，39 个文件）离线全生命周期验证通过。
+- **Steam Deck OLED 实机验证（`dd9dc73`，SteamOS 内核 `7.2.7-valve2-2-neptune-72-g31504582a073`、Mesa `26.1.2` / `vulkan-radeon 26.2.0_devel`、Decky Loader `v3.3.1`、Proton `11.0-100`）**：
+  - **部署与后端校验**：Decky Loader 加载零报错；`sysinfo.gpu_info()` 识别 `is_rdna2_apu: true`（`Galileo`/`Rembrandt`/`gfx1033`）；`CD-04` 稳态轮询 `hashlib.sha256` 调用由冷启动 4 次降至 0 次；独立临时目录全新安装确认不写入 `Licenses/`；
+  - **旧版 0.0.9 ASI 升级实测**：升级前准确识别可更新状态且无 `"unknown bytes"` 报错；通过 `install_live` 平滑升级至 `CD-16` 版 ASI 后恢复 `supported: true, asi_current: true, live_write_safe: true`；
+  - **Gaming Mode 界面与中英文切换**：Steam 简体中文环境下自动呈现自然简体中文（`游戏列表` / `游戏库` / `插件设置` 三顶层标签、无重复 `Now Playing`、`PBZ 安装向导` 无误报启动项告警、设置文案精简无截断重叠）；通过 `Language / 语言` 下拉菜单实时切换至英文并还原跟随系统均即时生效；
+  - **《影之刃零》（Phantom Blade Zero）3D 实机游玩与实时控制**：通过 Steam 启动并进入 3D 实机游玩画面；`OptiScaler v0.9.5-final (90d9568)` 加载 `decky_optiscaler_live.asi` 与 `OptiPatcher.asi`，`CheckForGPU RDNA2: true, APU: true, Fsr4Update: true`，FFX 4.1.2 正常工作；Quick Access 面板显示 `预估帧率`、`超分辨率 FSR 3.X/4` 与 `实时 · 已连接` 且无只读闪现；实测实时切换 `Menu.ShowFps=true/false` 均返回 `ack: config_request_accepted` 并肉眼可见浮层实时显隐，随后恢复原配置并干净退出，退出后 `OptiScaler.ini` 与测试前逐字节一致。
