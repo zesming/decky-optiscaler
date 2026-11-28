@@ -469,10 +469,16 @@ def _transaction_paths(target, extra_names=(), include_known=True):
                       *live.CONTROL_FILES})
     manifest = read_manifest(target)
     if manifest and include_known:
+        manifest_dirs = manifest.get("dirs", [])
         names.update(manifest.get("files", []))
-        names.update(manifest.get("dirs", []))
-    if manifest and include_known:
+        names.update(manifest_dirs)
         names.update(manifest.get("backups", {}).keys())
+        for directory in LEGACY_PAYLOAD_DIRS:
+            if directory in manifest_dirs:
+                names.update(
+                    nested for nested in LEGACY_PAYLOAD_NESTED_FILES
+                    if nested.startswith(directory + "/")
+                )
     if isinstance(extra_names, str):
         extra_names = (extra_names,)
     for name in extra_names or ():

@@ -1,6 +1,6 @@
 // Directory ownership is proved on Worker with actual Win32 directory handles.
 // The menu callback only compares pointer/path bytes against this publication.
-struct DirectoryAuth { bool verified;uint64_t generation;uintptr_t config;wchar_t path[512]; };
+struct DirectoryAuth { bool verified;uint64_t generation;uintptr_t config;wchar_t path[kPathCapacity]; };
 static DirectoryAuth g_directoryAuth;
 static uint64_t g_directoryGeneration;
 static bool g_controlOwned;
@@ -27,10 +27,10 @@ static bool ParentDirectory(const wchar_t* path,wchar_t* out,size_t capacity) {
  if(!slash||(forward&&forward>slash))slash=forward;if(!slash)return false;
  if(slash>out&&slash[-1]==L':')slash[1]=0;else *slash=0;return out[0]!=0;
 }
-static bool SafeConfigPath(uintptr_t* config,wchar_t path[512]) {
- uintptr_t first=0,last=0;wchar_t again[512];
- if(!ReadConfigPointer(&first)||!first||!ReadWStringAt(first,offsetof(Config,absoluteFileName),path,512)||
-    !IsAbsoluteWindowsPath(path)||!ReadWStringAt(first,offsetof(Config,absoluteFileName),again,512)||
+static bool SafeConfigPath(uintptr_t* config,wchar_t (&path)[kPathCapacity]) {
+ uintptr_t first=0,last=0;wchar_t again[kPathCapacity];
+ if(!ReadConfigPointer(&first)||!first||!ReadWStringAt(first,offsetof(Config,absoluteFileName),path,kPathCapacity)||
+    !IsAbsoluteWindowsPath(path)||!ReadWStringAt(first,offsetof(Config,absoluteFileName),again,kPathCapacity)||
     wcscmp(path,again)||!ReadConfigPointer(&last)||first!=last)return false;
  *config=first;return true;
 }
@@ -47,7 +47,7 @@ static bool DirectoryAuthMatches(uintptr_t config) {
 #ifdef DECKY_LIVE_TEST
  if(g_testDirectoryAuthMatches)return g_testDirectoryAuthMatches(config);
 #endif
- wchar_t path[512];uintptr_t current=0;
+ wchar_t path[kPathCapacity];uintptr_t current=0;
  if(!g_controlOwned||!g_directoryAuth.verified||!SafeConfigPath(&current,path)||current!=config||
     current!=g_directoryAuth.config||wcscmp(path,g_directoryAuth.path)){RevokeDirectoryAuth();return false;}
  return true;
@@ -75,8 +75,8 @@ static bool OwnControlDirectory(const wchar_t* corePath) {
 }
 static void RefreshDirectoryAuth() {
  if(!g_controlOwned)return;
- uintptr_t config=0,confirm=0;wchar_t path[512],again[512],parent[512];HANDLE candidate=INVALID_HANDLE_VALUE;
- bool valid=g_coreHashValid&&SafeConfigPath(&config,path)&&ParentDirectory(path,parent,512);
+ uintptr_t config=0,confirm=0;wchar_t path[kPathCapacity],again[kPathCapacity],parent[kPathCapacity];HANDLE candidate=INVALID_HANDLE_VALUE;
+ bool valid=g_coreHashValid&&SafeConfigPath(&config,path)&&ParentDirectory(path,parent,kPathCapacity);
  if(valid){candidate=OpenDirectory(parent);valid=SameDirectory(candidate,g_targetDirectoryHandle)&&SameDirectory(g_coreDirectoryHandle,g_targetDirectoryHandle)&&SafeConfigPath(&confirm,again)&&confirm==config&&!wcscmp(path,again);}
  AcquireSRWLockExclusive(&g_lock);
  if(valid) {

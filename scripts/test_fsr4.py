@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Offline integration tests for the Deck preset's DLL/settings lifecycle."""
 import asyncio
+import concurrent.futures
 import hashlib
 import logging
 from pathlib import Path
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -143,6 +146,40 @@ class BuildFetchTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'pinned'):
                 fsr4build.fetch(self.build, self.root)
         self.assertFalse(fsr4build.cached_path(self.root, self.build).exists())
+
+    def test_concurrent_fetch_for_same_build_is_serialized_and_atomic(self):
+        active = 0
+        max_active = 0
+        guard = threading.Lock()
+        barrier = threading.Barrier(4)
+
+        def slow_extract(archive, target, logger=None):
+            nonlocal active, max_active
+            with guard:
+                active += 1
+                max_active = max(max_active, active)
+            try:
+                time.sleep(0.05)
+                self.extract(archive, target, logger)
+            finally:
+                with guard:
+                    active -= 1
+
+        def worker():
+            barrier.wait(timeout=5)
+            return fsr4build.fetch(self.build, self.root)
+
+        with patch.object(fsr4build.wiki, 'download', side_effect=self.download) as get, \
+                patch.object(fsr4build.payload, 'extract_archive', side_effect=slow_extract) as extract:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+                paths = list(pool.map(lambda _: worker(), range(4)))
+
+        self.assertEqual(max_active, 1)
+        self.assertEqual(get.call_count, 1)
+        self.assertEqual(extract.call_count, 1)
+        expected = fsr4build.cached_path(self.root, self.build)
+        self.assertEqual(paths, [expected] * 4)
+        self.assertEqual(expected.read_bytes(), self.dll_bytes)
 
 
 class DeckFsr4Tests(unittest.TestCase):
@@ -374,6 +411,76 @@ class DeckFsr4Tests(unittest.TestCase):
             installer.install_fsr4_build(str(self.target), prior_dll, prior_build, None, True)
             installer.uninstall(self.target)
             self.assertEqual((self.target / FFX_UPSCALER_DLL).read_bytes(), b'original game DLL')
+
+    def test_concurrent_set_fsr4_build_for_two_games_same_build_id(self):
+        runtime_dir = self.root / 'isolated-runtime'
+        service = OptiScalerService(
+            ROOT, self.root / 'settings-concurrent', runtime_dir,
+            self.root / 'home', logging.getLogger('test'),
+        )
+        targets = []
+        for idx in (1, 2):
+            game = self.root / f'concurrent-game-{idx}'
+            game.mkdir()
+            (game / FFX_UPSCALER_DLL).write_bytes(f'original game {idx} DLL'.encode())
+            installer.install(game, self.payload)
+            point = asyncio.run(service.create_restore_point(str(game), str(game), ''))
+            self.assertTrue(point['ok'], point)
+            targets.append(game)
+
+        archive_bytes = b'fake-fsr4-archive-payload'
+        dll_bytes = self.dll.read_bytes()
+        build = dict(
+            self.build,
+            sources=[dict(
+                self.build['sources'][0],
+                archive_sha256=hashlib.sha256(archive_bytes).hexdigest(),
+            )],
+        )
+
+        active = 0
+        max_active = 0
+        guard = threading.Lock()
+
+        def fake_download(url, archive, **kwargs):
+            time.sleep(0.04)
+            archive.parent.mkdir(parents=True, exist_ok=True)
+            archive.write_bytes(archive_bytes)
+
+        def fake_extract(archive, target, logger=None):
+            nonlocal active, max_active
+            with guard:
+                active += 1
+                max_active = max(max_active, active)
+            try:
+                time.sleep(0.05)
+                target.mkdir(parents=True, exist_ok=True)
+                (target / build['file']).write_bytes(dll_bytes)
+            finally:
+                with guard:
+                    active -= 1
+
+        async def run_both():
+            return await asyncio.gather(
+                service.set_fsr4_build(str(targets[0]), build['id']),
+                service.set_fsr4_build(str(targets[1]), build['id']),
+            )
+
+        with patch.object(fsr4build, 'FSR4_BUILDS', [build]), \
+                patch.object(fsr4build.wiki, 'download', side_effect=fake_download) as get, \
+                patch.object(fsr4build.payload, 'extract_archive', side_effect=fake_extract) as extract:
+            res1, res2 = asyncio.run(run_both())
+
+        self.assertTrue(res1['ok'], res1)
+        self.assertTrue(res2['ok'], res2)
+        self.assertEqual(max_active, 1)
+        self.assertEqual(get.call_count, 1)
+        self.assertEqual(extract.call_count, 1)
+        for game in targets:
+            self.assertEqual((game / FFX_UPSCALER_DLL).read_bytes(), dll_bytes)
+            with patch.object(fsr4build, 'FSR4_BUILDS', [build]):
+                self.assertEqual(fsr4build.identify(game / FFX_UPSCALER_DLL)['id'], build['id'])
+                self.assertTrue(installer.verify_install(game, self.payload)['complete'])
 
 
 if __name__ == '__main__':

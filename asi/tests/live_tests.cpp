@@ -512,6 +512,10 @@ static void ResetControlDirectoryState() {
         CloseHandle(g_coreDirectoryHandle);
         g_coreDirectoryHandle = INVALID_HANDLE_VALUE;
     }
+    if (g_configDirectoryHandle != INVALID_HANDLE_VALUE) {
+        CloseHandle(g_configDirectoryHandle);
+        g_configDirectoryHandle = INVALID_HANDLE_VALUE;
+    }
     g_controlOwned = false;
     g_parentDirectory[0] = 0;
     g_canonicalDirectory[0] = 0;
@@ -605,15 +609,16 @@ static void TestControlDirectoryLongPaths() {
     CHECK(rootLen > 4 && rootLen < kPathCapacity);
     CHECK(rootLen > 4 && !wcsncmp(canonicalRoot, L"\\\\?\\", 4));
 
-    const size_t validTargets[] = {226, 229, 320};
+    const size_t validTargets[] = {226, 229, 320, 600};
     for (size_t targetLen : validTargets) {
         ResetControlDirectoryState();
-        wchar_t dir[kPathCapacity], corePath[kPathCapacity], tmpPath[kPathCapacity];
+        wchar_t dir[kPathCapacity], corePath[kPathCapacity], configPath[kPathCapacity], tmpPath[kPathCapacity];
         size_t created[32];
         size_t depth = 0;
         CHECK(CreateCanonicalDirectoryOfLength(canonicalRoot, targetLen, dir, created, &depth));
         wcscpy(g_parentDirectory, dir);
         CHECK(JoinPathFrom(dir, corePath, kPathCapacity, L"OptiScaler.dll"));
+        CHECK(JoinPathFrom(dir, configPath, kPathCapacity, L"OptiScaler.ini"));
         g_startError = "stale_error";
         CHECK(OwnControlDirectory(corePath));
         CHECK(g_controlOwned);
@@ -623,7 +628,18 @@ static void TestControlDirectoryLongPaths() {
         CHECK(JoinPath(tmpPath, L"decky_optiscaler_live.status.tmp"));
         CHECK(wcslen(tmpPath) == targetLen + 1 + kLongestSuffix);
 
+        // Verify real directory/config path auth handles >512-char paths end-to-end.
+        PutWideString(&fixture.config->absoluteFileName.text, configPath);
+        g_testDirectoryAuthMatches = nullptr;
+        RefreshDirectoryAuth();
+        const uintptr_t configAddress = reinterpret_cast<uintptr_t>(fixture.config);
+        CHECK(g_directoryAuth.verified);
+        CHECK(g_directoryAuth.config == configAddress);
+        CHECK(!wcscmp(g_directoryAuth.path, configPath));
+        CHECK(ValidateConfigAt(configAddress));
+        CHECK(DirectoryAuthMatches(configAddress));
         g_snapshot = fixture.SnapshotNow();
+        CHECK(g_snapshot.dirVerified);
         WriteStatus();
         HANDLE statusFile = CreateFileW(
             g_statusPath, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -635,6 +651,8 @@ static void TestControlDirectoryLongPaths() {
             CloseHandle(statusFile);
         }
         CHECK(DeleteFileW(g_statusPath));
+        PutWideString(&fixture.config->absoluteFileName.text, L"C:\\fixture\\OptiScaler.ini");
+        g_testDirectoryAuthMatches = &TestDirectoryMatch;
         ResetControlDirectoryState();
         RemoveCreatedDirectories(dir, created, depth);
     }
@@ -676,6 +694,71 @@ static void TestControlDirectoryLongPaths() {
     }
 
     CHECK(RemoveDirectoryW(root));
+}
+
+static void BuildSyntheticConfigPath(wchar_t* out, size_t targetLen) {
+    const wchar_t* prefix = L"C:\\";
+    const wchar_t* suffix = L"\\OptiScaler.ini";
+    const size_t pLen = wcslen(prefix);
+    const size_t sLen = wcslen(suffix);
+    CHECK(targetLen > pLen + sLen);
+    memcpy(out, prefix, pLen * sizeof(wchar_t));
+    for (size_t i = pLen; i < targetLen - sLen; ++i)
+        out[i] = ((i - pLen) % 32 == 31) ? L'\\' : L'g';
+    memcpy(out + targetLen - sLen, suffix, (sLen + 1) * sizeof(wchar_t));
+    CHECK(wcslen(out) == targetLen);
+}
+
+static void TestConfigPathLengthBounds() {
+    Fixture fixture;
+    const uintptr_t configAddress = reinterpret_cast<uintptr_t>(fixture.config);
+    g_testDirectoryAuthMatches = nullptr;
+
+    // >512-char (~600-char) config path succeeds across identity.h and directory.h.
+    {
+        wchar_t path600[kPathCapacity];
+        BuildSyntheticConfigPath(path600, 600);
+        PutWideString(&fixture.config->absoluteFileName.text, path600);
+        CHECK(ValidateConfigAt(configAddress));
+        uintptr_t resolvedConfig = 0;
+        wchar_t safePath[kPathCapacity] = {};
+        CHECK(SafeConfigPath(&resolvedConfig, safePath));
+        CHECK(resolvedConfig == configAddress);
+        CHECK(!wcscmp(safePath, path600));
+        g_directoryAuth.verified = true;
+        g_directoryAuth.config = configAddress;
+        wcscpy(g_directoryAuth.path, path600);
+        CHECK(DirectoryAuthMatches(configAddress));
+    }
+
+    // Exact maximum capacity (kPathCapacity - 1 code units + NUL) succeeds.
+    {
+        wchar_t pathMax[kPathCapacity];
+        BuildSyntheticConfigPath(pathMax, kPathCapacity - 1);
+        PutWideString(&fixture.config->absoluteFileName.text, pathMax);
+        CHECK(ValidateConfigAt(configAddress));
+        uintptr_t resolvedConfig = 0;
+        wchar_t safePath[kPathCapacity] = {};
+        CHECK(SafeConfigPath(&resolvedConfig, safePath));
+        CHECK(resolvedConfig == configAddress);
+        CHECK(wcslen(safePath) == kPathCapacity - 1);
+    }
+
+    // Overlong config paths (>= kPathCapacity code units) fail cleanly.
+    const size_t overlongTargets[] = {kPathCapacity, kPathCapacity + 64};
+    for (size_t tooLong : overlongTargets) {
+        wchar_t overlong[kPathCapacity + 80];
+        BuildSyntheticConfigPath(overlong, tooLong);
+        PutWideString(&fixture.config->absoluteFileName.text, overlong);
+        CHECK(!ValidateConfigAt(configAddress));
+        uintptr_t resolvedConfig = 0;
+        wchar_t safePath[kPathCapacity] = {};
+        CHECK(!SafeConfigPath(&resolvedConfig, safePath));
+        CHECK(!ReadWStringAt(configAddress, offsetof(Config, absoluteFileName), safePath, kPathCapacity));
+        g_directoryAuth.verified = true;
+        g_directoryAuth.config = configAddress;
+        CHECK(!DirectoryAuthMatches(configAddress));
+    }
 }
 
 static void TestBootstrapCallerFingerprint() {
@@ -736,6 +819,7 @@ int main(int argc, char** argv) {
     TestBootstrapCallerFingerprint();
     TestStatusTemporaryDoesNotTruncateHardlink();
     TestControlDirectoryLongPaths();
+    TestConfigPathLengthBounds();
     TestSha256();
     TestProtocol();
     TestAllMenuOperations();

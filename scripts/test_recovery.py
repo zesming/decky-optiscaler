@@ -1883,6 +1883,37 @@ with installer.target_transaction(sys.argv[2],include_known=False):
         self.assertFalse(licenses.exists())
         self.assertEqual(tree(self.game), self.original)
 
+    def test_legacy_licenses_uninstall_failure_rolls_back_nested_license_and_manifest(self):
+        self.install()
+        licenses = self.game / 'Licenses'
+        licenses.mkdir(mode=0o750)
+        directx_license = licenses / 'DirectX_LICENSE.txt'
+        original_bytes = b'legacy DirectX license content'
+        directx_license.write_bytes(original_bytes)
+        manifest = installer.read_manifest(self.game)
+        self.assertNotIn('Licenses/DirectX_LICENSE.txt', manifest['files'])
+        manifest['dirs'] = [*manifest['dirs'], 'Licenses']
+        manifest_path = self.game / constants.MANIFEST_NAME
+        manifest_path.write_text(json.dumps(manifest))
+        before = filesystem_state(self.game)
+        before_manifest = manifest_path.read_bytes()
+
+        unlinked_before_failure = []
+
+        def fail_after_license_unlink(*args, **kwargs):
+            unlinked_before_failure.append((directx_license.exists(), licenses.exists()))
+            raise RuntimeError('simulated uninstall failure after legacy license removal')
+
+        with patch.object(live, 'remove_asi', side_effect=fail_after_license_unlink):
+            with self.assertRaisesRegex(RuntimeError, 'simulated uninstall failure'):
+                installer.uninstall(self.game)
+
+        self.assertEqual(unlinked_before_failure, [(False, False)])
+        self.assertTrue(licenses.is_dir())
+        self.assertEqual(directx_license.read_bytes(), original_bytes)
+        self.assertEqual(manifest_path.read_bytes(), before_manifest)
+        self.assertEqual(filesystem_state(self.game), before)
+
     def test_running_target_is_rejected_before_mutation(self):
         before = tree(self.game)
         with patch.object(live, 'status', return_value={'attached': True}):

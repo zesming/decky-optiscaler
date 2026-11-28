@@ -49,6 +49,7 @@ class OptiScalerService:
         self._payload_lock = asyncio.Lock()
         self._settings_lock = asyncio.Lock()
         self._target_locks = {}
+        self._fsr4_build_locks = {}
         # Background wiki refreshes in flight, by key. Answers come from cache
         # and the network never sits in front of one; this is what keeps the
         # cache current behind them, single-flight so a page opened three times
@@ -64,6 +65,15 @@ class OptiScalerService:
         if lock is None:
             lock = asyncio.Lock()
             self._target_locks[key] = lock
+        return lock
+
+    def _fsr4_build_lock(self, build_id):
+        """Per-build asyncio lock serializing shared FSR4 cache preparation."""
+        key = str(build_id)
+        lock = self._fsr4_build_locks.get(key)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._fsr4_build_locks[key] = lock
         return lock
 
     def _safe_detect(self, target_dir):
@@ -499,13 +509,15 @@ class OptiScalerService:
         return {"ok": True}
 
     # -- FSR4 support files ----------------------------------------------
-    def fsr4_build_cache(self):
+    def fsr4_build_cache(self, build_id=None):
         """Where downloaded FSR 4 builds live. Shared by every game, so a second
         game is a copy rather than a second download."""
         cache = self.runtime_dir / "fsr4-builds"
         # The experimental package can carry the exact same pinned archive as the downloader.
         # Seed only a verified archive; fetch() still verifies the extracted DLL independently.
         for build in fsr4build.FSR4_BUILDS:
+            if build_id is not None and build["id"] != build_id:
+                continue
             for source in build["sources"]:
                 bundled = self.plugin_dir / "bin" / source["asset"]
                 if bundled.is_file() and fsr4build.digest(bundled) == source["archive_sha256"]:
@@ -542,8 +554,9 @@ class OptiScalerService:
                 if not point.get("available"):
                     raise ValueError("Create a restore point before changing the FSR build.")
                 self._validate_restore_metadata(point.get("metadata"))
-                cache = await self._run(self.fsr4_build_cache)
-                dll = await self._run(fsr4build.fetch, build, cache, self.log)
+                async with self._fsr4_build_lock(build["id"]):
+                    cache = await self._run(self.fsr4_build_cache, build["id"])
+                    dll = await self._run(fsr4build.fetch, build, cache, self.log)
                 # Installer checks again: the game may have started during download.
                 result = await self._run(
                     installer.install_fsr4_build, target_dir, dll, build, self.log, True
