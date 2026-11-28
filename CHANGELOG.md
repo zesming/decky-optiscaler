@@ -1,14 +1,24 @@
 # Changelog
 
-## [Unreleased]
+## [0.0.10] - 2026-11-28
+
+### Added
+
+- Natural Simplified Chinese (`zh-CN`) UI with automatic Steam/OS locale detection and an in-app **Language / 语言** switcher.
+- Unified launch-options ownership tracking and restore-point `applied_launch` persistence and restoration across install, upgrade, rollback, and uninstall flows.
 
 ### Changed
 
 - Updated the pinned community **FSR 4.1.2 Lite — community** (`4.1.2l-exact`) build from `dll-2026-11-05` to `dll-2026-11-22` (`fsr4.1.2-igpu-cyboman-rdna2-2026-11-22.7z`). Existing `dll-2026-11-05` installs remain hash-recognized so they verify cleanly and can upgrade to `dll-2026-11-22`, restore the bundled official DLL, or uninstall without errors.
+- Tightened verbose Settings and Setup descriptions for readability in the Steam Deck UI.
+- Split backend locks per target and build and expanded native live-control bridge path limits to `1024` UTF-16 code units (rebuilt reproducibly with Zig 0.15.2 while retaining seamless upgrade recognition for prior ASI hashes).
 
 ### Fixed
 
-- Synced upstream PR #10 (released upstream as `0.0.7.2-testing`): installing no longer fails in games that ship their own `licenses/` folder, such as *Trails in the Sky 1st Chapter*. OptiScaler's `Licenses/` documentation folder is no longer copied into game folders; it still ships inside the plugin, and games set up with an earlier version still have those files removed cleanly on uninstall or reinstall.
+- Synced upstream PR #10 (released upstream as `0.0.7.2-testing`): installing no longer fails in games that ship their own `licenses/` folder, such as *Trails in the Sky 1st Chapter*. OptiScaler's `Licenses/` documentation folder is no longer copied into game folders; it still ships inside the plugin, and games set up with an earlier version still have those files removed cleanly on uninstall or reinstall with rollback-safe snapshot support.
+- Resolved 52 audit findings across security/TLS handling, atomic file operations, concurrent FSR4 cache races, `[PD-07]` symmetric official FSR4 restoration, stale wiki launch flags and `.asi` transitions, i18n async sync races, strict decimal float validation, and unparseable shell-syntax cleanup guards.
+
+[0.0.10]: https://github.com/zesming/decky-optiscaler/releases/tag/v0.0.10
 
 ## [0.0.9] - 2026-11-17
 
