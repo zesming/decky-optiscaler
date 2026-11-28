@@ -236,6 +236,25 @@ FSR4_BUNDLED_FILE_SHA256 = (
 )
 FSR4_BUNDLED_FILE_BYTES = 57664272
 FSR4_STEAM_DECK_BUILD_ID = "4.1.2-lite-exact-20261105"
+# Canonical INI settings for the community FSR 4.1.2 Lite preset and the
+# official FSR 3.X/4 preset (both preserve FrameGen settings untouched).
+FSR4_COMMUNITY_SETTINGS = (
+    {"section": "Upscalers", "key": "Dx12Upscaler", "value": "fsr31"},
+    {"section": "Upscalers", "key": "Dx11Upscaler", "value": "fsr31_12"},
+    {"section": "Upscalers", "key": "VulkanUpscaler", "value": "fsr31_12"},
+    {"section": "FSR", "key": "Fsr4Update", "value": "true"},
+    {"section": "FSR", "key": "Fsr4ForceEnableInt8", "value": "1"},
+    {"section": "FSR", "key": "UpscalerIndex", "value": "0"},
+    {"section": "FSR", "key": "Fsr4Preset", "value": "auto"},
+)
+FSR4_OFFICIAL_SETTINGS = (
+    {"section": "Upscalers", "key": "Dx12Upscaler", "value": "fsr31"},
+    {"section": "Upscalers", "key": "Dx11Upscaler", "value": "fsr31_12"},
+    {"section": "Upscalers", "key": "VulkanUpscaler", "value": "fsr31_12"},
+    {"section": "FSR", "key": "Fsr4Update", "value": "true"},
+    {"section": "FSR", "key": "UpscalerIndex", "value": "0"},
+    {"section": "FSR", "key": "Fsr4ForceEnableInt8", "value": "auto"},
+)
 FSR4_BUILDS = [
     {
         "id": FSR4_STEAM_DECK_BUILD_ID,
