@@ -436,7 +436,18 @@ async function testZhCnRenderingAndSwitcher() {
   const st = await mount(<SettingsTab status={SAMPLE_STATUS} />);
   check("SettingsTab starts in English under auto/en",
     (st.host.textContent ?? "").includes("Remembered answers") &&
-    (st.host.textContent ?? "").includes("Language / 语言"));
+    (st.host.textContent ?? "").includes("Language / 语言") &&
+    st.host.querySelector('[data-mock="DropdownItem"][data-label="Language / 语言"]')?.getAttribute("data-selected") === "auto");
+
+  // Switching auto -> same-locale manual ("en") must re-render DropdownItem selectedOption
+  const sameEnOpt = st.host.querySelector<HTMLElement>(
+    '[data-mock="DropdownItem"][data-label="Language / 语言"] [data-opt-value="en"]',
+  );
+  await act(async () => { sameEnOpt?.click(); });
+  await settle();
+  check("Switching auto -> en (same effective locale) re-renders selected pref immediately",
+    getLanguagePref() === "en" &&
+    st.host.querySelector('[data-mock="DropdownItem"][data-label="Language / 语言"]')?.getAttribute("data-selected") === "en");
 
   // Pick zh-CN from dropdown
   const zhOpt = st.host.querySelector<HTMLElement>(

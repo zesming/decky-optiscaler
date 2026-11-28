@@ -212,6 +212,8 @@ export const ZH_CN: Record<string, string> = {
   "Set up OptiScaler before enabling Automatic.": "请先安装 OptiScaler，再开启自动配置。",
   "Upgrade runtime in Setup before applying automatic settings.":
     "请先在“安装向导”中升级组件，再应用自动配置。",
+  "Upgrade runtime in Setup before using automatic settings.":
+    "请先在“安装向导”中升级组件，再启用自动配置。",
   "Choose the main PBZ.exe folder at PBZ/platform/steam in Setup first.":
     "请先在“安装向导”中选择 PBZ/platform/steam（主程序 PBZ.exe 所在目录）。",
   "Could not apply the wiki settings.": "无法应用 Wiki 推荐配置。",

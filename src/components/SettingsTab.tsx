@@ -38,7 +38,7 @@ function describeAge(age: number | null): string {
  * The plugin's own settings, as opposed to one game's.
  */
 export function SettingsTab({ status }: Readonly<{ status: PayloadStatus | null }>) {
-  const { pref: languagePref, systemLocale, t } = useI18n();
+  const { locale, pref: languagePref, systemLocale, t } = useI18n();
   const [remembering, setRememberingState] = useState<boolean | null>(null);
   const [answers, setAnswers] = useState<Record<string, unknown>>({});
   const [wiki, setWiki] = useState<WikiStatus | null>(null);
@@ -139,6 +139,7 @@ export function SettingsTab({ status }: Readonly<{ status: PayloadStatus | null 
       <PanelSection title={t("Language")}>
         <PanelSectionRow>
           <DropdownItem
+            key={`lang-${locale}-${languagePref}-${systemLocale}`}
             label="Language / 语言"
             description={t(
               "Auto-detects Simplified Chinese from Steam or system settings; defaults to English.",

@@ -202,6 +202,10 @@ export function t(en: string, vars?: Record<string, string | number>): string {
   return tLocale(getLocale(), en, vars);
 }
 
+function getI18nSnapshot(): string {
+  return `${languagePref}:${getLocale()}:${detectSystemLocale(backendLocale)}`;
+}
+
 export function useLocale(): Locale {
   return useSyncExternalStore(subscribeLocale, getLocale, getLocale);
 }
@@ -212,7 +216,8 @@ export function useI18n(): {
   systemLocale: Locale;
   t: (en: string, vars?: Record<string, string | number>) => string;
 } {
-  const locale = useLocale();
+  useSyncExternalStore(subscribeLocale, getI18nSnapshot, getI18nSnapshot);
+  const locale = getLocale();
   return {
     locale,
     pref: languagePref,
