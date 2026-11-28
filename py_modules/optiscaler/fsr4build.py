@@ -7,7 +7,7 @@ cannot distinguish community 4.1.1b from the bundled SDK.
 import shutil
 from pathlib import Path, PurePosixPath
 
-from . import payload, wiki
+from . import fsutil, payload, wiki
 from .constants import (
     FFX_UPSCALER_DLL,
     FSR4_BUILDS,
@@ -56,20 +56,11 @@ def url_for(source):
 
 
 def digest(path):
-    """SHA-256 of a file, remembered by size and mtime."""
-    path = Path(path)
+    """SHA-256 of a file, remembered in the shared stat-fingerprint LRU cache."""
     try:
-        stat = path.stat()
+        return fsutil.sha256_file(path, hasher=payload.sha256)
     except OSError:
         return None
-    key = (str(path), stat.st_size, stat.st_mtime_ns)
-    found = _digests.get(key)
-    if found is None:
-        found = payload.sha256(path)
-        if len(_digests) >= 8:
-            _digests.pop(next(iter(_digests)))
-        _digests[key] = found
-    return found
 
 
 def identify(path):
