@@ -146,13 +146,26 @@ class BuildFetchTests(unittest.TestCase):
 
 
 class DeckFsr4Tests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._shared_temp = tempfile.TemporaryDirectory(prefix='decky-fsr4-payload-')
+        cls._shared_runtime = Path(cls._shared_temp.name) / 'runtime'
+        bootstrap = OptiScalerService(ROOT, Path(cls._shared_temp.name) / 'settings',
+                                      cls._shared_runtime, Path(cls._shared_temp.name) / 'home',
+                                      logging.getLogger('test'))
+        cls._shared_payload = asyncio.run(bootstrap.ensure_payload())
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._shared_temp.cleanup()
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        self.service = OptiScalerService(ROOT, self.root/'settings', self.root/'runtime',
+        self.service = OptiScalerService(ROOT, self.root/'settings', self._shared_runtime,
                                         self.root/'home', logging.getLogger('test'))
-        self.payload = asyncio.run(self.service.ensure_payload())
+        self.payload = self._shared_payload
         self.target = self.root/'game'
         self.target.mkdir()
         (self.target/FFX_UPSCALER_DLL).write_bytes(b'original game DLL')

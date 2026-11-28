@@ -57,8 +57,6 @@ Newest first. Each release ships `Decky OptiScaler.zip` for Decky Loader's
 *Install from URL* (Developer mode). The experimental 0.0.8-pbz entries above
 document earlier builds; historical releases below bundle **0.9.4**.
 
-## [Unreleased]
-
 ## [0.0.7] - 2026-09-18
 
 FSR 4 on the Steam Deck, and the compatibility list is whole again.
