@@ -169,10 +169,9 @@ export function InstalledChecklist({
               Zero needs{" "}
               <Mono>{expectedPbzTarget ? shortenPath(expectedPbzTarget) : requiredTarget}</Mono>.{" "}
               {managed
-                ? "Remove this install first, then choose the folder containing the main "
-                : "This install was created outside this plugin — remove its files manually from that folder first, then choose the folder containing the main "}
-              <Mono>PBZ.exe</Mono> in Manual setup. Automatic settings and launch changes are
-              paused until then.
+                ? "Remove this install first"
+                : "Remove those external files manually first"}
+              , then pick the <Mono>PBZ.exe</Mono> folder in Manual setup.
             </Notice>
           </PanelSectionRow>
         ) : null}
@@ -188,14 +187,14 @@ export function InstalledChecklist({
                 }
                 description={
                   !managed
-                    ? "Installed outside this plugin — manage Steam launch options manually."
+                    ? "External install — manage Steam launch options manually."
                     : overrideSet
                       ? launchNow ?? launchWanted
                       : launchManualMergeRequired
-                        ? `Manual merge required — add ${launchWanted} to your Steam launch options yourself.`
+                        ? `Complex shell syntax — add ${launchWanted} in Steam manually.`
                         : detail.install.filename?.toLowerCase().endsWith(".asi")
-                          ? `This game's entry requires ${launchCommand}.`
-                          : `Without ${launchCommand} Proton loads its own ${detail.install.filename}.`
+                          ? `Wiki entry requires ${launchCommand}.`
+                          : `Needed so Proton loads ${detail.install.filename}: ${launchCommand}.`
                 }
                 checked={overrideSet}
                 disabled={busy || !managed || requiredTargetMismatch}
@@ -207,8 +206,7 @@ export function InstalledChecklist({
             <>
               <PanelSectionRow>
                 <Notice tone="error" title="Steam launch options could not be read">
-                  The current value is unknown, so it was left unchanged. Retry the read before
-                  adding or removing the OptiScaler override.
+                  Current value is unknown, so it was left unchanged. Retry before modifying it.
                 </Notice>
               </PanelSectionRow>
               <PanelSectionRow>
@@ -271,8 +269,7 @@ export function InstalledChecklist({
                             "installed by this plugin",
                             "turn off if the game stops launching",
                           ].join(" · ")
-                        : `Without it OptiScaler loads and changes nothing on screen — this game's
-                           entry says so under “${refWanted.source}”. ${reframeworkSummary(refWanted)}`
+                        : `Required by “${refWanted.source}” — without it OptiScaler won't affect the image. ${reframeworkSummary(refWanted)}`
                   }
                   checked={refPresent}
                   disabled={busy || running}
@@ -284,8 +281,7 @@ export function InstalledChecklist({
               <PanelSectionRow>
                 <Field
                   label={<StepLabel done={false}>REFramework is missing</StepLabel>}
-                  description={`Without it OptiScaler loads and changes nothing on screen —
-                    this game's entry says so under “${refWanted.source}”. ${reframeworkSummary(refWanted)}`}
+                  description={`Required by “${refWanted.source}” — without it OptiScaler won't affect the image. ${reframeworkSummary(refWanted)}`}
                   focusable
                   bottomSeparator="standard"
                   childrenLayout="inline"
@@ -314,7 +310,7 @@ export function InstalledChecklist({
             <PanelSectionRow>
               <Field
                 label={<StepLabel>No wiki entry matched this game</StepLabel>}
-                description="Nothing is being kept up to date for it. Pick an entry yourself under “Manual setup”, or leave the settings to you."
+                description="Pick an entry under Manual setup, or manage settings yourself."
                 onClick={onManual}
                 onActivate={onManual}
                 focusable
@@ -342,10 +338,10 @@ export function InstalledChecklist({
               }
               description={
                 !runtimeCurrent
-                  ? "Upgrade the runtime in Setup before applying automatic settings."
+                  ? "Upgrade runtime in Setup before using automatic settings."
                   : auto
-                    ? `${settingsSummary(planned) || "No special settings"} — applied during setup, when enabled, or when re-applied. Wiki changes are not written continuously.`
-                    : "Every option is yours. Turn this on to apply the wiki settings once; re-apply when you want to take a newer entry."
+                    ? `${settingsSummary(planned) || "No special settings"} — applied on setup, enable, or re-apply (not continuously).`
+                    : "Manual control. Turn on to apply the wiki settings once; re-apply anytime for updates."
               }
               checked={auto}
               disabled={
@@ -433,9 +429,8 @@ export function InstalledChecklist({
         {!managed ? (
           <PanelSectionRow>
             <Notice tone="warn" title="Installed outside this plugin">
-              This OptiScaler install was not created by this plugin, so Remove is disabled to
-              avoid changing files or Steam launch options it does not own. Remove the files
-              manually from <Mono>{shortenPath(detail.install.path)}</Mono>
+              External install — Remove is disabled to protect unmanaged files. Delete manually
+              from <Mono>{shortenPath(detail.install.path)}</Mono>
               {requiredTargetMismatch && requiredTarget
                 ? ` before selecting ${requiredTarget} in Manual setup`
                 : ""}

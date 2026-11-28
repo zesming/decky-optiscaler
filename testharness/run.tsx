@@ -1058,7 +1058,7 @@ async function render(name: string, element: React.ReactElement) {
   const refText = gdRef.host.textContent!;
   console.log("\n=== a game that needs REFramework ===");
   check("the step is on the list before anything is written", Boolean(refText.includes("Install REFramework")));
-  check("it says why, citing the entry that said so", Boolean(refText.includes("cannot hook this game without it") &&
+  check("it says why, citing the entry that said so", Boolean(refText.includes("so OptiScaler can hook this game") &&
     refText.includes("compatibility list notes")));
   check("and which of the two builds it is", Boolean(refText.includes("pd-upscaler build for this game")));
   check("it is required, not a toggle like the other two steps", Boolean(findAll(gdRef.host, '[data-mock="ToggleField"][data-label^="Install REFramework"]').length === 0));
@@ -1067,7 +1067,7 @@ async function render(name: string, element: React.ReactElement) {
   // folder, so REF needs an override exactly as OptiScaler's proxy does. The
   // wiki never says so — it is written for Windows.
   check("REFramework gets a WINEDLLOVERRIDES entry of its own", Boolean(refText.includes('WINEDLLOVERRIDES="dxgi=n,b;dinput8=n,b" %command% -dx12')));
-  check("and the row says why both are needed", Boolean(refText.includes("its own dinput8.dll, and neither mod runs")));
+  check("and the row says why both are needed", Boolean(refText.includes("Proton loads dxgi.dll and dinput8.dll")));
   // The one file that can never be automatic.
   check("the Nexus-hosted plugin is named as the user's job", Boolean(refText.includes("Add PDPerfPlugin.dll yourself") &&
     refText.includes("nexusmods.com")));
@@ -1102,7 +1102,7 @@ async function render(name: string, element: React.ReactElement) {
       onBack={() => {}} />);
   const refOffText = gdRefOff.host.textContent!;
   check("with the download off the game still says it needs REFramework", Boolean(refOffText.includes("Install REFramework") &&
-    refOffText.includes("cannot hook this game without it")));
+    refOffText.includes("so OptiScaler can hook this game")));
   check("says the plugin will not fetch it, and where to get it", Boolean(refOffText.includes("This plugin no longer downloads it for you") &&
     refOffText.includes("TheRazerMD/REFramework")));
   check("and keeps the launch-options override REF needs from Proton", Boolean(refOffText.includes('WINEDLLOVERRIDES="dxgi=n,b;dinput8=n,b" %command% -dx12')));
@@ -1125,7 +1125,7 @@ async function render(name: string, element: React.ReactElement) {
   await openTab(gdRefMissing.host, "install");
   const missingText = gdRefMissing.host.textContent!;
   check("an install missing it says so rather than looking finished", Boolean(missingText.includes("REFramework is missing") &&
-    missingText.includes("loads and changes nothing on screen")));
+    missingText.includes("won't affect the image")));
   // The pd games do not upscale at all without PDPerfPlugin, and the panel
   // still connects and reports a frame rate, so "live and connected" is not
   // evidence of anything. This is how that was reported.

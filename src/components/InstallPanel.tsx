@@ -81,8 +81,7 @@ function LaunchOptionsPrompt({
       onCancel={() => onDecide(false, rememberIt)}
     >
       <div style={{ fontSize: "14px", lineHeight: 1.5 }}>
-        Proton loads its own <Mono>{filename}</Mono> unless this override is set. The preview
-        merges it with the launch options already in Steam:
+        Proton loads its own <Mono>{filename}</Mono> without this override. Merged preview:
         <div style={{ margin: "8px 0" }}>
           <Mono>{launchOption}</Mono>
         </div>
@@ -446,10 +445,9 @@ export function InstallPanel({
             </Notice>
           ) : (
             <Notice tone="warn" title="No entry matched automatically">
-              Searched {(recommendation?.searched ?? []).map((n) => `“${n}”`).join(" and ")}{" "}
-              against {recommendation?.entry_count ?? 0} entries. Pick the game by hand below —
-              OptiScaler still works with most DLSS/FSR2+/XeSS games, and <Mono>dxgi.dll</Mono>{" "}
-              is the usual choice.
+              Checked {(recommendation?.searched ?? []).map((n) => `“${n}”`).join(" and ")} (
+              {recommendation?.entry_count ?? 0} entries). Pick it below, or install manually (
+              <Mono>dxgi.dll</Mono> is usually best).
             </Notice>
           )}
         </PanelSectionRow>
@@ -494,18 +492,18 @@ export function InstallPanel({
             <Notice tone="error" title="This game needs a different install folder">
               {detail.install.installed ? (
                 <>
-                  OptiScaler is installed in <Mono>{shortenPath(detail.install.path)}</Mono>, but
-                  this game requires <Mono>{targetRequirement}</Mono>.{" "}
+                  Installed in <Mono>{shortenPath(detail.install.path)}</Mono>, but this game
+                  requires <Mono>{targetRequirement}</Mono>.{" "}
                   {detail.install.managed
-                    ? "Remove this install first, then choose the folder containing the main "
-                    : "Remove those externally installed files manually first, then choose the folder containing the main "}
-                  <Mono>PBZ.exe</Mono> in Manual setup.
+                    ? "Remove this install first"
+                    : "Remove those external files manually first"}
+                  , then pick the <Mono>PBZ.exe</Mono> folder.
                 </>
               ) : (
                 <>
-                  The selected folder is <Mono>{shortenPath(target)}</Mono>, but this game
-                  requires <Mono>{targetRequirement}</Mono>. Choose the folder containing the main{" "}
-                  <Mono>PBZ.exe</Mono> in Manual setup before installing.
+                  Selected <Mono>{shortenPath(target)}</Mono>, but this game requires{" "}
+                  <Mono>{targetRequirement}</Mono>. Pick the <Mono>PBZ.exe</Mono> folder before
+                  installing.
                 </>
               )}
             </Notice>
@@ -531,8 +529,8 @@ export function InstallPanel({
               ) : null}
               {detail.install.extra_proxies.length > 0 ? (
                 <Notice tone="warn" title="Duplicate OptiScaler copies">
-                  Also found {detail.install.extra_proxies.join(", ")} in this folder. Loading
-                  OptiScaler twice can crash the game — reinstall to clean them up.
+                  Also found {detail.install.extra_proxies.join(", ")}. Duplicate copies can crash
+                  the game — reinstall to clean up.
                 </Notice>
               ) : null}
             </div>
@@ -543,7 +541,7 @@ export function InstallPanel({
           <PanelSectionRow>
             <DropdownItem
               label="Install location"
-              description="OptiScaler must sit next to the executable that renders the game."
+              description="Must sit next to the game's rendering executable."
               disabled={busy || detail.install.installed}
               bottomSeparator="standard"
               rgOptions={locationOptions}
@@ -556,7 +554,7 @@ export function InstallPanel({
         <PanelSectionRow>
           <DropdownItem
             label="Filename override"
-            description="OptiScaler is installed under this name so the game loads it."
+            description="Proxy filename the game loads."
             disabled={busy}
             bottomSeparator="standard"
             rgOptions={proxies.map((name) => ({
@@ -574,8 +572,8 @@ export function InstallPanel({
         {detail.ini_info?.legacy ? (
           <PanelSectionRow>
             <Notice tone="warn" title="Existing config looks out of date">
-              The OptiScaler.ini already here still uses the old <Mono>FGType</Mono> key. An
-              upgrade preserves the file and comments while migrating supported values.
+              Config uses old <Mono>FGType</Mono> key; upgrading migrates supported values while
+              keeping comments.
             </Notice>
           </PanelSectionRow>
         ) : null}
@@ -584,11 +582,7 @@ export function InstallPanel({
           <PanelSectionRow>
             <ToggleField
               label="Also install OptiPatcher"
-              description={
-                "Patches supported games so OptiScaler sees their DLSS and DLSS-FG inputs " +
-                "without spoofing the GPU. Red Dead Redemption 2 is one of the games that " +
-                "needs it. Harmless on games it has no patterns for."
-              }
+              description="Exposes DLSS/DLSS-FG inputs in supported games (e.g. RDR2) without GPU spoofing; harmless elsewhere."
               checked={optipatcher}
               disabled={busy}
               bottomSeparator="standard"
@@ -600,7 +594,7 @@ export function InstallPanel({
         {detail.install.installed ? (
           <PanelSectionRow>
             <Notice tone="info" title="Existing settings are preserved">
-              Upgrades keep the current OptiScaler.ini and migrate supported settings.
+              Upgrades keep your OptiScaler.ini and migrate supported settings.
             </Notice>
           </PanelSectionRow>
         ) : null}
@@ -609,7 +603,7 @@ export function InstallPanel({
           <PanelSectionRow>
             <ToggleField
               label="Keep existing OptiScaler.ini"
-              description="Preserve settings from a previous install instead of writing a fresh config."
+              description="Keep settings from a prior install instead of writing defaults."
               checked={preserveIni}
               disabled={busy}
               bottomSeparator="standard"
@@ -621,9 +615,8 @@ export function InstallPanel({
         {!detail.install.installed ? (
           <PanelSectionRow>
             <Notice tone="info" title="Nothing gets lost">
-              Any file OptiScaler would overwrite — including DLLs the game ships itself — is
-              moved into <Mono>decky_optiscaler_backup_files/</Mono> and put back when you
-              uninstall.
+              Overwritten game files are backed up to <Mono>decky_optiscaler_backup_files/</Mono>{" "}
+              and restored on uninstall.
             </Notice>
           </PanelSectionRow>
         ) : null}
@@ -699,23 +692,21 @@ export function InstallPanel({
               </>
             ) : launchManualMergeRequired ? (
               <>
-                Steam uses shell syntax that cannot be merged safely. Add this override to your
-                existing launch options manually:
+                Current Steam options use complex shell syntax. Add this override manually:
                 <div style={{ marginTop: "6px" }}>
                   <Mono>{launchOptionFor(filename)}</Mono>
                 </div>
               </>
             ) : (
               <>
-                Proton will load its own <Mono>{filename}</Mono> unless you add this override:
+                Proton loads its own <Mono>{filename}</Mono> without this override:
                 <div style={{ marginTop: "6px" }}>
                   <Mono>{launchCommand}</Mono>
                 </div>
                 {launchNow === null && appid ? (
                   <div style={{ marginTop: "6px", opacity: 0.8 }}>
-                    Steam's current value is unknown, so this is only the plugin's requested
-                    addition. It will not overwrite the field until Steam's existing options can be
-                    read.
+                    Current Steam options could not be read, so Steam will not be overwritten
+                    automatically.
                   </div>
                 ) : null}
               </>
@@ -788,8 +779,7 @@ export function InstallPanel({
         {!appid ? (
           <PanelSectionRow>
             <Focusable style={{ fontSize: "12px", opacity: 0.7, padding: "4px 0" }}>
-              This game came from a custom folder, so add the override yourself in whichever
-              launcher starts it.
+              Custom folder game — add this override in your launcher.
             </Focusable>
           </PanelSectionRow>
         ) : null}

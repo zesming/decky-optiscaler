@@ -167,14 +167,13 @@ export function PreInstallChecklist({
             {requiredTargetMismatch && requiredTarget ? (
               <PanelSectionRow>
                 <Notice tone="error" title="Choose the required game folder before setup">
-                  {detail.target_is_saved ? "The saved folder" : "The selected folder"} is{" "}
+                  {detail.target_is_saved ? "Saved" : "Selected"}{" "}
                   <Mono>{shortenPath(detail.target)}</Mono>, but this game needs{" "}
                   <Mono>
                     {expectedPbzTarget ? shortenPath(expectedPbzTarget) : requiredTarget}
                   </Mono>
-                  . Open Manual setup and choose the folder containing the main{" "}
-                  <Mono>PBZ.exe</Mono>. Automatic setup and launch changes are paused until the
-                  folder matches.
+                  . Pick the <Mono>PBZ.exe</Mono> folder in Manual setup; setup is paused until it
+                  matches.
                 </Notice>
               </PanelSectionRow>
             ) : null}
@@ -192,10 +191,8 @@ export function PreInstallChecklist({
                   }
                   description={
                     refPresent
-                      ? `${detail.reframework?.dll ?? refWanted.dll} is next to the executable already.
-                         The build this entry asks for goes in over it, and yours is set aside.`
-                      : `OptiScaler cannot hook this game without it — the wiki says so under
-                         “${refWanted.source}”. ${reframeworkSummary(refWanted)}`
+                      ? `${detail.reframework?.dll ?? refWanted.dll} already exists — setup backs it up before installing the wiki build.`
+                      : `Required by “${refWanted.source}” so OptiScaler can hook this game. ${reframeworkSummary(refWanted)}`
                   }
                   bottomSeparator="standard"
                   childrenLayout="inline"
@@ -220,7 +217,7 @@ export function PreInstallChecklist({
                     Install OptiScaler as <Mono>{planned.filename}</Mono>
                   </StepLabel>
                 }
-                description={`Into ${shortenPath(detail.target)}, next to the executable that renders the game.`}
+                description={`Into ${shortenPath(detail.target)}, next to the game executable.`}
                 bottomSeparator="standard"
                 childrenLayout="inline"
                 childrenContainerWidth="min"
@@ -235,12 +232,12 @@ export function PreInstallChecklist({
                   label={<StepLabel n={next()}>Set the Steam launch options</StepLabel>}
                   description={
                     launchManualMergeRequired
-                      ? `Manual merge required — Steam's current launch options use shell syntax that cannot be merged automatically. Add ${launchWanted} yourself.`
+                      ? `Complex shell syntax in Steam — add ${launchWanted} manually.`
                       : planned.filename.toLowerCase().endsWith(".asi")
-                        ? `${launchCommand} — required by this game's wiki entry.`
+                        ? `${launchCommand} — required by wiki entry.`
                         : refWanted
-                          ? `${launchCommand} — without it Proton loads its own ${planned.filename} and its own ${refWanted.dll}, and neither mod runs.`
-                          : `${launchCommand} — without it Proton loads its own ${planned.filename}.`
+                          ? `${launchCommand} — required so Proton loads ${planned.filename} and ${refWanted.dll}.`
+                          : `${launchCommand} — required so Proton loads ${planned.filename}.`
                   }
                   checked={withLaunch}
                   disabled={busy || running || runtimeBlocked || requiredTargetMismatch}
@@ -253,8 +250,7 @@ export function PreInstallChecklist({
             {!appid && needsOverride ? (
               <PanelSectionRow>
                 <Notice tone="warn" title="Set the launch options yourself">
-                  This game came from a custom folder rather than Steam, so nothing here can set
-                  them. Add <Mono>{launchWanted}</Mono> in whichever launcher starts it.
+                  Custom folder game — add <Mono>{launchWanted}</Mono> in your launcher.
                 </Notice>
               </PanelSectionRow>
             ) : null}
@@ -272,7 +268,7 @@ export function PreInstallChecklist({
                 }
                 description={
                   settingsSummary(planned) ||
-                  "This entry needs no special settings. It applies during setup, when enabling Automatic, or when re-applying; changes are not written continuously."
+                  "No special settings needed. Applied on setup, enable, or re-apply (never continuously)."
                 }
                 checked={withSettings}
                 disabled={busy || running || runtimeBlocked || requiredTargetMismatch}

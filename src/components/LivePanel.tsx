@@ -38,7 +38,7 @@ export function LivePanel({ targetDir, status, running = false, onBeforeMutation
       <PanelSection title="Live in-game control">
         <PanelSectionRow>
           <Notice tone="info" title="Waiting for live status">
-            The game has not reported a live-control state for this target yet.
+            Waiting for live-control status from this game.
           </Notice>
         </PanelSectionRow>
       </PanelSection>
@@ -63,7 +63,7 @@ export function LivePanel({ targetDir, status, running = false, onBeforeMutation
       {restartNeeded ? (
         <PanelSectionRow>
           <Notice tone="info" title="Start the game to activate live control">
-            Live control was installed successfully. Start the game and check its status once it is running.
+            Installed — start the game to activate live control.
           </Notice>
         </PanelSectionRow>
       ) : null}
@@ -81,8 +81,8 @@ export function LivePanel({ targetDir, status, running = false, onBeforeMutation
       {status.dir_matches === false ? (
         <PanelSectionRow>
           <Notice tone="warn" title="Reporting from a different folder">
-            The in-game plugin is writing to <Mono>{status.dir}</Mono>, which is not this
-            game's OptiScaler folder. Reinstall live control below.
+            Plugin is writing to <Mono>{status.dir}</Mono> instead of this folder. Reinstall live
+            control below.
           </Notice>
         </PanelSectionRow>
       ) : null}
@@ -120,7 +120,7 @@ export function LivePanel({ targetDir, status, running = false, onBeforeMutation
       {status.can_install === true && !status.attached && gameRunning ? (
         <PanelSectionRow>
           <Notice tone="info" title="Close the game before repairing live control">
-            The running module may be mapped into the game process. Stop the game, then add or reinstall it here.
+            Stop the game before adding or reinstalling the live module.
           </Notice>
         </PanelSectionRow>
       ) : null}

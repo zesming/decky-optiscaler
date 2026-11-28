@@ -693,6 +693,30 @@ async function testBasicPanelSymmetricFsr4Restore() {
   await settle();
   check("ConfirmModal OK invokes onRestoreOfficialFsr4", restoreOfficialCalls === 1);
   await stopView.unmount();
+
+  // [CD-16]: Prior 0.0.9 ASI (supported=false, can_install=true, asi_current=false) shows update guidance
+  const outdatedLiveView = await mount(
+    <BasicPanel
+      values={{}}
+      running={false}
+      gpu={DECK_GPU}
+      live={{
+        supported: false,
+        can_install: true,
+        asi_installed: true,
+        asi_current: false,
+        attached: false,
+        state: "outdated",
+        load_enabled: true,
+        asi_available: true,
+      } as any}
+      onApply={() => {}}
+    />,
+  );
+  check("BasicPanel shows actionable update notice for prior 0.0.9 live ASI",
+    outdatedLiveView.host.textContent!.includes("Live control update available") &&
+    !outdatedLiveView.host.textContent!.includes("Live control is unavailable"));
+  await outdatedLiveView.unmount();
 }
 
 async function testUseRunningGameLifecycle() {

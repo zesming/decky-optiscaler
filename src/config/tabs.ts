@@ -52,8 +52,7 @@ export const TABS: TabDefinition[] = [
     id: "framegen",
     title: "Frame Gen",
     sections: ["FrameGen", "FSRFG", "XeFG", "Nukems", "FSRFGInputs"],
-    blurb:
-      "Pick an FG input (where frames come from) and an FG output (which generator draws them).",
+    blurb: "FG input (frame source) and FG output (frame generator).",
   },
   {
     id: "upscaling",
@@ -70,13 +69,13 @@ export const TABS: TabDefinition[] = [
       "QualityOverrides",
       "DRS",
     ],
-    blurb: "Which upscaler backend replaces the one the game asks for.",
+    blurb: "Upscaler backend that replaces the game's built-in upscaler.",
   },
   {
     id: "hudfix",
     title: "HUD Fix",
     sections: ["OptiFG"],
-    blurb: "Fixes UI ghosting and flicker when frame generation is active.",
+    blurb: "Reduces UI ghosting and flicker during frame generation.",
   },
   {
     id: "image",
@@ -96,7 +95,7 @@ export const TABS: TabDefinition[] = [
       "ProcessFilter",
       "Libraries",
     ],
-    blurb: "Per-game workarounds. Only touch these if the wiki entry tells you to.",
+    blurb: "Per-game workarounds — change only if the wiki recommends it.",
   },
   { id: "overlay", title: "Overlay", sections: ["Menu", "Log"] },
 ];

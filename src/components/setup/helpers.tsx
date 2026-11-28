@@ -100,24 +100,21 @@ export function WikiTrouble({
   if (!unreachable) {
     return (
       <Notice tone="warn" title="No wiki entry matched this game">
-        OptiScaler still works with most DLSS, FSR 2+ and XeSS games. Set it up by hand —{" "}
-        <Mono>dxgi.dll</Mono> is the usual choice — or find this game in the wiki list
-        yourself.
+        OptiScaler still works with most DLSS/FSR2+/XeSS games. Use Manual setup (
+        <Mono>dxgi.dll</Mono> is usual) or search the wiki list.
       </Notice>
     );
   }
   return (
     <>
       <Notice tone="error" title="The compatibility list could not be downloaded">
-        This is not the same as your game being missing from it — nothing could be checked at
-        all.{" "}
+        This is not the same as your game being missing — the wiki could not be checked.{" "}
         {recommendation?.list_meta?.error ? (
           <Mono>{recommendation.list_meta.error}</Mono>
         ) : (
-          "The wiki could not be reached."
+          "Wiki unreachable."
         )}{" "}
-        Check the Deck's network connection, then try again. Setting the game up by hand works
-        either way.
+        Check network and try again, or use Manual setup.
       </Notice>
       <Focusable style={{ display: "flex", marginTop: "6px" }}>
         <DialogButton
@@ -307,11 +304,10 @@ export function PluginStep({
             </StepLabel>
           }
         >
-          This game will not upscale yet: <Mono>{wanted.plugin}</Mono> has to be next to the
-          executable before OptiScaler can do anything, and {wanted.plugin_name} is on Nexus Mods
-          behind a login so nothing here can download it. Get it from{" "}
-          <Mono>{wanted.plugin_url}</Mono> and put <Mono>{wanted.plugin}</Mono> in the game folder.
-          Until then the panel will connect and report normally while nothing on screen changes.
+          This game will not upscale yet: <Mono>{wanted.plugin}</Mono> ({wanted.plugin_name}) is
+          behind a Nexus Mods login and must be downloaded from <Mono>{wanted.plugin_url}</Mono>{" "}
+          into the game folder. Until then, the panel will connect and report normally while
+          nothing on screen changes.
         </Notice>
       </PanelSectionRow>
     );
@@ -345,9 +341,8 @@ export function HotkeyNote({ plan }: Readonly<{ plan: AutoPlan }>) {
   return (
     <PanelSectionRow>
       <Notice tone="info" title="The overlay opens on a different key">
-        This entry asks for OptiScaler's overlay to move to{" "}
-        <Mono>{hotkey.name ?? hotkey.value}</Mono>
-        {plan.reframework ? ", because REFramework's overlay uses Insert too" : ""}. Press{" "}
+        Overlay key moves to <Mono>{hotkey.name ?? hotkey.value}</Mono>
+        {plan.reframework ? " (avoids REFramework Insert conflict)" : ""}. Press{" "}
         <Mono>{hotkey.name ?? hotkey.value}</Mono> in game, not Insert.
       </Notice>
     </PanelSectionRow>

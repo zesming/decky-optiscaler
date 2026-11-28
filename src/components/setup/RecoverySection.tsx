@@ -175,13 +175,10 @@ export function RecoverySection({
         <Notice tone="info" title="Previous install preserved">
           {rollback.version
             ? `Saved before upgrading from OptiScaler ${rollback.version}. `
-            : "Saved before the managed runtime change. "}
-          This restore point remains available until you remove OptiScaler.
-          {!runtimeCurrent
-            ? " The installed runtime is older or unknown; settings stay read-only until you upgrade again."
-            : ""}{" "}
-          This can only restore files captured at the upgrade; it cannot recreate an original INI
-          lost before then.
+            : "Saved before managed runtime change. "}
+          Kept until you remove OptiScaler
+          {!runtimeCurrent ? "; settings stay read-only until upgraded" : ""}. Restores only files
+          captured at upgrade.
         </Notice>
       </PanelSectionRow>
 

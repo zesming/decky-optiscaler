@@ -129,8 +129,8 @@ export function SettingsTab({ status }: Readonly<{ status: PayloadStatus | null 
             label="Remember my choices"
             description={
               remembering
-                ? "Prompts that offer “Remember my choice” can store the answer and stop asking."
-                : "Every prompt asks again, and nothing is stored."
+                ? "Save answers from “Remember my choice” prompts so they stop asking."
+                : "Always ask again and clear stored answers."
             }
             checked={remembering}
             disabled={busy}
@@ -143,8 +143,8 @@ export function SettingsTab({ status }: Readonly<{ status: PayloadStatus | null 
           <PanelSectionRow>
             <Notice tone="info">
               {remembering
-                ? "Nothing is remembered yet. The launch-options prompts are the ones that offer it."
-                : "Turning this off also cleared the answers that were stored."}
+                ? "No saved answers yet — launch-options prompts offer “Remember my choice”."
+                : "Previously stored answers were cleared."}
             </Notice>
           </PanelSectionRow>
         ) : (
@@ -181,16 +181,16 @@ export function SettingsTab({ status }: Readonly<{ status: PayloadStatus | null 
               title={`${wiki.entry_count} games on the list`}
             >
               {wiki.source === "bundled"
-                ? "The copy bundled with the plugin — this Deck has not downloaded one yet."
+                ? "Using the copy bundled with the plugin (not updated online yet)."
                 : `Downloaded ${describeAge(wiki.age)}.`}
               {wiki.error ? (
                 <>
                   {" "}
-                  The last refresh did not go through, so this list is what is being used
-                  meanwhile. <Mono>{wiki.error}</Mono>
+                  The last refresh did not go through, so this copy is still in use.{" "}
+                  <Mono>{wiki.error}</Mono>
                 </>
               ) : wiki.revalidating ? (
-                " Checking for a newer one now."
+                " Checking for updates…"
               ) : (
                 ""
               )}
@@ -200,8 +200,8 @@ export function SettingsTab({ status }: Readonly<{ status: PayloadStatus | null 
             // list will not download, every game reads as "not in the list",
             // and without the actual error there is nothing to act on.
             <Notice tone="error" title="The compatibility list could not be downloaded">
-              Automatic setup needs this list, so without it every game looks as though it has
-              no wiki entry. {wiki.error ? <Mono>{wiki.error}</Mono> : null}
+              Automatic setup needs this list; without it, games show as having no wiki entry.{" "}
+              {wiki.error ? <Mono>{wiki.error}</Mono> : null}
             </Notice>
           )}
         </PanelSectionRow>

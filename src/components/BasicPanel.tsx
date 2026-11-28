@@ -485,9 +485,8 @@ export function BasicPanel({
         }}
       >
         <div style={{ fontSize: "14px", lineHeight: 1.5 }}>
-          This game is currently using <strong>{currentBuildLabel}</strong>. Switching to official{" "}
-          <strong>FSR 3.X/4</strong> will restore the bundled official FidelityFX DLL and apply
-          the official FSR 4 settings. Your frame generation settings will stay unchanged.
+          Currently using <strong>{currentBuildLabel}</strong>. Restores the bundled official
+          FidelityFX DLL and FSR 4 settings without changing frame generation.
         </div>
       </ConfirmModal>,
     );
@@ -502,13 +501,8 @@ export function BasicPanel({
               label="Automatic"
               description={hint(
                 automatic
-                  ? `Applied from “${planned.game}” when you set up, enable, or re-apply it. ` +
-                    "Wiki changes are not written continuously. You choose frame " +
-                    "generation and how it runs, the multiplier and the upscaler; " +
-                    "everything else follows the entry."
-                  : "Apply this game's wiki settings during setup, when enabling Automatic, " +
-                    "or when you re-apply it. Frame generation " +
-                    "and how it runs, the multiplier and the upscaler.",
+                  ? `Applied from “${planned.game}” on setup, enable, or re-apply. Frame gen, multiplier, and upscaler stay yours.`
+                  : "Apply this game's wiki settings on setup, enable, or re-apply; frame gen, multiplier, and upscaler stay yours.",
               )}
               checked={automatic}
               disabled={busy || !onAutoChange}
@@ -521,7 +515,7 @@ export function BasicPanel({
               <div style={{ padding: "0 0 8px", fontSize: "12px", opacity: 0.8 }}>
                 {planned.settings.length > 0 ? (
                   <>
-                    The wiki sets{" "}
+                    Wiki sets{" "}
                     {planned.settings.map((item, index) => (
                       <span key={`${item.section}.${item.key}`}>
                         {index > 0 ? ", " : ""}
@@ -530,13 +524,10 @@ export function BasicPanel({
                         </Mono>
                       </span>
                     ))}
-                    . Turn this off to get every option back.
+                    . Turn off to customize all options.
                   </>
                 ) : (
-                  <>
-                    This entry needs no special OptiScaler settings. Turn this off to get every
-                    option back.
-                  </>
+                  <>No special wiki settings needed. Turn off to customize all options.</>
                 )}
               </div>
             </PanelSectionRow>
@@ -547,12 +538,16 @@ export function BasicPanel({
       {reportedLive?.supported === false ? (
         <PanelSection>
           <PanelSectionRow>
-            <Notice tone="info" title="Live control is unavailable">
-              Live changes are not supported for this OptiScaler runtime.
-              {compact
-                ? " Settings are saved for the next launch."
-                : " Changes will take effect on the next launch."}
-            </Notice>
+            {reportedLive.can_install === true && reportedLive.asi_current === false ? (
+              <Notice tone="warn" title="Live control update available">
+                Live control module is outdated. Close the game and reinstall it under Setup →
+                Manual setup.
+              </Notice>
+            ) : (
+              <Notice tone="info" title="Live control is unavailable">
+                Not supported for this runtime — changes apply on next launch.
+              </Notice>
+            )}
           </PanelSectionRow>
         </PanelSection>
       ) : null}
@@ -563,8 +558,8 @@ export function BasicPanel({
             label="Frame generation"
             description={hint(
               fgUnavailable
-                ? "The wiki reports no working frame-generation input for this game."
-                : "Inserts generated frames between rendered ones.",
+                ? "Wiki reports no working FG input for this game."
+                : "Insert generated frames between rendered ones.",
             )}
             checked={fgOn}
             disabled={busy || fgUnavailable}
@@ -595,10 +590,10 @@ export function BasicPanel({
               label="FFX FG version"
               description={hint(
                 ffxFixed
-                  ? "The only frame generator this game's FidelityFX runtime offers."
+                  ? "Only FFX generator offered by this game."
                   : ffxChoices.fromGame
-                    ? "The frame generators this game's FidelityFX runtime reports."
-                    : "Which FidelityFX frame generator the FSR FG output runs.",
+                    ? "FFX generators reported by this game."
+                    : "FidelityFX generator used by FSR FG.",
               )}
               disabled={busy || ffxFixed}
               bottomSeparator={ffxNotLive ? "none" : "standard"}
@@ -642,8 +637,8 @@ export function BasicPanel({
           <PanelSectionRow>
             <Notice tone="info">
               {fgSelectionIsStale || ffxFgResultRejected
-                ? "The game's graphics state changed or it did not accept this choice. Choose the version again once live control is ready."
-                : "Saved for the next launch. Live control could not switch the FFX frame generator right now."}
+                ? "Graphics state changed or rejected this choice. Pick again when live control is ready."
+                : "Saved for next launch — could not switch FFX FG live."}
             </Notice>
           </PanelSectionRow>
         ) : null}
@@ -654,8 +649,8 @@ export function BasicPanel({
               label="Frame multiplier"
               description={
                 multiplierUsable
-                  ? hint("How many frames to present per rendered frame.")
-                  : "Only XeSS Frame Generation can do more than 2X."
+                  ? hint("Generated frames per rendered frame.")
+                  : "Requires XeSS Frame Generation for >2X."
               }
               disabled={busy || !multiplierUsable}
               bottomSeparator="standard"
@@ -680,8 +675,8 @@ export function BasicPanel({
             resetKey={upscalerResetKey}
             description={hint(
               int8Selected && !int8PresetMatches
-                ? "Existing INT8 configuration. Use Installed Files to review or restore this game's upscaler."
-                : upscalerPreset?.description ?? "Replaces whichever upscaler the game asks for.",
+                ? "Custom INT8 setup. Review or restore DLL in Setup → Manual setup."
+                : upscalerPreset?.description ?? "Replaces the game's upscaler.",
             )}
             disabled={busy}
             bottomSeparator="standard"
@@ -757,8 +752,7 @@ export function BasicPanel({
         {upscalerChoices.some((preset) => preset.id === "fsr4-int8") ? (
           <PanelSectionRow>
             <div style={{ fontSize: "12px", color: "#b8bcbf", padding: "4px 0" }}>
-              The Steam Deck preset downloads a modified game DLL redistributed
-              by the community. Avoid using it in games with anti-cheat.
+              Community Lite preset downloads a modified DLL — avoid in anti-cheat games.
             </div>
           </PanelSectionRow>
         ) : null}
@@ -769,10 +763,10 @@ export function BasicPanel({
               label="FSR version"
               description={hint(
                 ffxUpsFixed
-                  ? "The only FSR version this game's FidelityFX runtime offers."
+                  ? "Only FSR version offered by this game."
                   : ffxUpsChoices.fromGame
-                    ? "The FSR versions this game's FidelityFX runtime reports."
-                    : "Which version of FSR the FidelityFX backend runs.",
+                    ? "FSR versions reported by this game."
+                    : "FSR version for the FidelityFX backend.",
               )}
               disabled={busy || ffxUpsFixed}
               bottomSeparator={ffxUpsNotLive ? "none" : "standard"}
@@ -816,8 +810,8 @@ export function BasicPanel({
           <PanelSectionRow>
             <Notice tone="info">
               {ffxUpsSelectionIsStale || ffxUpsResultRejected
-                ? "The game's graphics state changed or it did not accept this choice. Choose the version again once live control is ready."
-                : "Saved for the next launch. Live control could not switch the FSR version right now."}
+                ? "Graphics state changed or rejected this choice. Pick again when live control is ready."
+                : "Saved for next launch — could not switch FSR version live."}
             </Notice>
           </PanelSectionRow>
         ) : null}
@@ -840,8 +834,7 @@ export function BasicPanel({
         !backendSwitch.int8RestartOnly ? (
           <PanelSectionRow>
             <Notice tone="warn">
-              The game's graphics state changed after selection. Choose this upscaler again to
-              switch live.
+              Graphics state changed — pick this upscaler again to switch live.
             </Notice>
           </PanelSectionRow>
         ) : null}
@@ -850,15 +843,15 @@ export function BasicPanel({
           <PanelSectionRow>
             <Notice tone="info">
               {backendSwitch.pickedBinding?.saveFailed
-                ? "Settings could not be saved, so live switching is unavailable. Fix the save error and choose again."
+                ? "Save failed; fix the error and choose again."
                 : !backendSwitch.pickedConfigPersisted
                   ? backendSwitch.pickedBackendRevision !== null &&
                     backendSwitch.pickedBackendRevision !== undefined
-                    ? "Your upscaler choice changed. Choose it again before switching."
-                    : "Saving this upscaler choice before offering a live switch."
+                    ? "Choice changed — pick again before switching."
+                    : "Saving choice before offering live switch…"
                   : !backendSwitch.pickedBinding?.context
-                    ? "Saved for the next launch. Live control was not ready when you chose this upscaler — choose again when live control is ready, or restart the game."
-                    : "Saved for the next launch. This upscaler cannot be switched live right now."}
+                    ? "Saved for next launch — pick again when live control is ready, or restart."
+                    : "Saved for next launch — cannot switch live right now."}
             </Notice>
           </PanelSectionRow>
         ) : null}
@@ -875,7 +868,7 @@ export function BasicPanel({
               tone={fsr4Error ? "error" : "info"}
               title={fsr4Error ? "FSR 4 change failed" : fsr4BusyLabel ?? undefined}
             >
-              {fsr4Error ?? "Updating this game's FidelityFX DLL and settings."}
+              {fsr4Error ?? "Updating FidelityFX DLL and settings…"}
             </Notice>
           </PanelSectionRow>
         ) : null}
@@ -883,23 +876,22 @@ export function BasicPanel({
         {int8Selected && !int8PresetMatches ? (
           <PanelSectionRow>
             <Notice tone="info" title="Manual INT8 settings">
-              The current file or settings do not match the complete community Lite preset. Review
-              the installed upscaler; to use the official path, select FSR 3.X/4 while the game is
-              closed or restore the bundled DLL in Setup.
+              Files or settings differ from the community Lite preset. Close the game and select
+              FSR 3.X/4 or restore the bundled DLL in Setup.
             </Notice>
           </PanelSectionRow>
         ) : needsInt8 || ffxUpsNeedsInt8 ? (
           <PanelSectionRow>
             <Notice tone="info" title="FSR 4 on Steam Deck">
-              Official 4.1.2 is bundled. Restore the bundled upscaler and select FSR 3.X/4;
-              recognized RDNA2 APUs can also try the experimental community Lite preset.
+              Official 4.1.2 is bundled (restore DLL and pick FSR 3.X/4), or try the experimental
+              community Lite preset on RDNA2 APUs.
             </Notice>
           </PanelSectionRow>
         ) : fsr4Selected && !compact ? (
           <PanelSectionRow>
             <Notice tone="info" title="FSR 4 selected">
-              Uses the installed FidelityFX library. Official 4.1.2 includes RDNA2 and APU INT8
-              models. Verify the active model with the in-game FSR watermark.
+              Uses installed FSR 4 library (official 4.1.2 includes RDNA2/APU INT8). Verify the
+              active model with the in-game watermark.
             </Notice>
           </PanelSectionRow>
         ) : null}

@@ -103,8 +103,8 @@ export function OptipatcherPanel({
       <PanelSectionRow>
         <Notice tone="info" title={status.installed ? "Installed" : "When to use it"}>
           {status.installed
-            ? "OptiScaler shows (OP) next to the game title in its overlay when a patch actually applied, and Spoof reads OFF."
-            : "Some games — Red Dead Redemption 2 among them — need it before OptiScaler can use their DLSS inputs. It does nothing in games it has no patterns for."}{" "}
+            ? "Overlay shows (OP) next to the title with Spoof OFF when active."
+            : "Needed by some games (e.g. RDR2) for DLSS inputs without GPU spoofing; harmless elsewhere."}{" "}
           Build: {status.version}.
         </Notice>
       </PanelSectionRow>

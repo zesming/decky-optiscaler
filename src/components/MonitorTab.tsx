@@ -164,8 +164,8 @@ export function MonitorTab({
             label="Write OptiScaler log"
             description={
               readOnly
-                ? "Upgrade the OptiScaler runtime in Setup before changing this setting."
-                : "Monitoring reads OptiScaler.log. Turning this on takes effect at the next game launch."
+                ? "Upgrade runtime in Setup before changing."
+                : "Writes OptiScaler.log on next game launch."
             }
             checked={loggingOn}
             disabled={busy || readOnly}
@@ -178,8 +178,8 @@ export function MonitorTab({
           <PanelSectionRow>
             <Notice tone="warn" title="No log yet">
               {loggingOn
-                ? "Logging is enabled. Launch the game once and the runtime details will appear here."
-                : "Enable logging above, then launch the game to see what OptiScaler actually loaded."}
+                ? "Logging is on — launch the game once to populate details."
+                : "Turn on logging above, then launch the game."}
             </Notice>
           </PanelSectionRow>
         ) : null}

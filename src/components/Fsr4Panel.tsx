@@ -26,11 +26,9 @@ interface Props {
 
 const GPU_NOTE: Record<string, string> = {
   native: "This GPU runs FSR 4 natively.",
-  int8: "This GPU can run FSR 4 through the INT8 model.",
-  experimental:
-    "Official 4.1.2 includes RDNA2 and selected APU models. Confirm the active model in game.",
-  unsupported:
-    "Official FSR 4.1.2 supports selected AMD GPUs and APUs. Other devices may require a forced model; verify the in-game watermark.",
+  int8: "This GPU runs FSR 4 through the INT8 model.",
+  experimental: "Official 4.1.2 includes RDNA2/APU models — verify in game.",
+  unsupported: "May require a forced model; verify the in-game watermark.",
   unknown: "Could not identify this GPU from sysfs.",
 };
 
@@ -101,25 +99,23 @@ export function Fsr4Panel({
       {isLiteBuild ? (
         <PanelSectionRow>
           <Notice tone="info" title="Community Lite (experimental)">
-            The model is 4.1.2 Lite; this modified DLL keeps a 4.1.1 resource version. Confirm
-            the 4.1.2l-exact provider in OptiScaler's overlay. To return to official FSR 4.1.2
-            or legacy 4.1.1b, close the game and use the buttons below. Selecting a settings
-            preset alone does not restore this DLL.
+            4.1.2 Lite DLL (reports 4.1.1 version; verify 4.1.2l-exact in overlay). Close the game
+            and use the buttons below to switch DLLs; selecting a settings preset alone does not
+            restore this DLL.
           </Notice>
         </PanelSectionRow>
       ) : ffx?.fsr4_capable && build?.id === "bundled" ? (
         <PanelSectionRow>
           <Notice tone="success" title="FSR 4 is present">
-            Official FSR 4.1.2 is bundled. Select <b>FSR 3.X/4</b> in Basic settings to use the
-            installed library, then verify the active model with the in-game watermark. The
-            community Lite preset replaces this DLL only when selected.
+            Official FSR 4.1.2 is bundled. Pick <b>FSR 3.X/4</b> in Basic settings and verify the
+            in-game watermark (community Lite preset swaps this DLL only when chosen).
           </Notice>
         </PanelSectionRow>
       ) : ffx?.fsr4_capable && build?.known && build.id !== "bundled" ? (
         <PanelSectionRow>
           <Notice tone="info" title="Return to official FSR 4.1.2">
-            Close the game, choose Restore bundled upscaler below, then select FSR 3.X/4 in
-            Basic settings. Selecting a settings preset alone does not restore this DLL.
+            Close the game, click Restore bundled upscaler below, then pick FSR 3.X/4. Selecting a
+            settings preset alone does not restore this DLL.
           </Notice>
         </PanelSectionRow>
       ) : null}
@@ -127,8 +123,8 @@ export function Fsr4Panel({
       {problems.length > 0 ? (
         <PanelSectionRow>
           <Notice tone="warn" title="Some files did not install cleanly">
-            {problems.join(", ")}. For a changed FSR 4 build, enable it again in Basic settings
-            or restore the bundled upscaler. Reinstall to repair other files.
+            {problems.join(", ")}. Re-enable your FSR 4 build, restore the bundled DLL, or
+            reinstall.
           </Notice>
         </PanelSectionRow>
       ) : null}
@@ -150,7 +146,7 @@ export function Fsr4Panel({
             description={
               running
                 ? "Close the game first."
-                : "Close the game first. Keeps your upscaler and frame generation settings."
+                : "Close the game first. Keeps upscaler and FG settings."
             }
             onClick={async () => {
               if (running || readOnly) return;
@@ -188,7 +184,7 @@ export function Fsr4Panel({
             description={
               running
                 ? "Close the game first."
-                : "Compatibility fallback. Close the game first; keeps frame generation settings."
+                : "Fallback build. Close the game first; keeps FG settings."
             }
             onClick={async () => {
               if (running || readOnly) return;
@@ -228,9 +224,8 @@ export function Fsr4Panel({
         <>
           <PanelSectionRow>
             <Notice tone="info" title="Optional: driver FSR 4">
-              OptiScaler can also take FSR 4 from AMD's <Mono>amdxcffx64.dll</Mono> instead of
-              the bundled SDK. Only needed if you want a specific driver build — found these on
-              this device:
+              Import AMD's <Mono>amdxcffx64.dll</Mono> from a local driver folder instead of the
+              bundled SDK:
             </Notice>
           </PanelSectionRow>
           {sources.map((source) => (
