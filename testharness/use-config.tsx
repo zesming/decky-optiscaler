@@ -56,6 +56,7 @@ Object.assign(fixtures, {
   write_config: (dir: string, changes: { section: string; key: string; value: string }[]) =>
     writeBackend(dir, changes),
   create_restore_point: { ok: true, available: true },
+  get_pref: (key: string, fallback?: unknown) => ({ key, value: fallback ?? null }),
   set_fsr4_build: (dir: string, build: string) => {
     builds.set(dir, build);
     return { ok: true };

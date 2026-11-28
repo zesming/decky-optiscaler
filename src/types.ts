@@ -114,10 +114,20 @@ export interface LaunchRecord {
   value: string;
 }
 
+export interface AppliedLaunchMetadata {
+  flags: string[];
+  extraOverrides: string[];
+}
+
+export interface RollbackMetadata extends Record<string, unknown> {
+  launch_options?: string | null;
+  applied_launch?: AppliedLaunchMetadata | null;
+}
+
 export interface RollbackInfo {
   available: boolean;
   version?: string;
-  metadata?: Record<string, unknown>;
+  metadata?: RollbackMetadata;
   launch_pending?: boolean;
 }
 

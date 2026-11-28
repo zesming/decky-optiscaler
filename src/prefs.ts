@@ -12,8 +12,10 @@
 import { getPref, setPref } from "./api";
 import { t } from "./i18n";
 import type { LaunchAction } from "./launchOptions";
+import type { AppliedLaunchMetadata } from "./types";
 
 export { PREF_LANGUAGE } from "./i18n";
+export type { AppliedLaunchMetadata } from "./types";
 
 /** Whether answers are remembered at all. Absent means yes. */
 export const PREF_REMEMBER = "remember_choices";
@@ -100,10 +102,9 @@ export async function setRemembering(enabled: boolean): Promise<void> {
   }
 }
 
-export interface AppliedLaunchMetadata {
-  flags: string[];
-  extraOverrides: string[];
-}
+export type ReadAppliedLaunchResult =
+  | { ok: true; metadata: AppliedLaunchMetadata }
+  | { ok: false };
 
 const PREF_APPLIED_LAUNCH_PREFIX = "applied_launch:";
 
@@ -126,23 +127,43 @@ function normalizeStringList(raw: unknown): string[] {
 }
 
 /**
- * Read the plugin-applied Steam launch flags and extra DLL overrides persisted
- * for a Steam appid so wiki re-apply can strip stale entries even after a wiki
- * refresh has already replaced the in-memory plan.
+ * Normalize an explicit `applied_launch` object from a restore point while
+ * preserving `null` for legacy restore points that did not record metadata.
  */
-export async function getAppliedLaunchMetadata(appid: string | null): Promise<AppliedLaunchMetadata> {
-  if (!appid) return { flags: [], extraOverrides: [] };
+export function normalizeRestoredAppliedLaunch(raw: unknown): AppliedLaunchMetadata | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const record = raw as { flags?: unknown; extraOverrides?: unknown };
+  return {
+    flags: normalizeStringList(record.flags),
+    extraOverrides: normalizeStringList(record.extraOverrides),
+  };
+}
+
+/**
+ * Read the plugin-applied Steam launch flags and extra DLL overrides persisted
+ * for a Steam appid, distinguishing a genuine absence (`{ ok: true }`) from a
+ * backend/pref read failure (`{ ok: false }`).
+ */
+export async function readAppliedLaunchMetadata(
+  appid: string | null,
+): Promise<ReadAppliedLaunchResult> {
+  if (!appid) return { ok: true, metadata: { flags: [], extraOverrides: [] } };
   try {
     const { value } = await getPref(appliedLaunchKey(appid), null);
-    if (!value || typeof value !== "object") return { flags: [], extraOverrides: [] };
-    const record = value as { flags?: unknown; extraOverrides?: unknown };
-    return {
-      flags: normalizeStringList(record.flags),
-      extraOverrides: normalizeStringList(record.extraOverrides),
-    };
+    const parsed = normalizeRestoredAppliedLaunch(value);
+    return { ok: true, metadata: parsed ?? { flags: [], extraOverrides: [] } };
   } catch {
-    return { flags: [], extraOverrides: [] };
+    return { ok: false };
   }
+}
+
+/**
+ * Best-effort read of the plugin-applied Steam launch metadata for display
+ * previews. Mutations must use `readAppliedLaunchMetadata` and fail closed.
+ */
+export async function getAppliedLaunchMetadata(appid: string | null): Promise<AppliedLaunchMetadata> {
+  const result = await readAppliedLaunchMetadata(appid);
+  return result.ok ? result.metadata : { flags: [], extraOverrides: [] };
 }
 
 export async function setAppliedLaunchMetadata(

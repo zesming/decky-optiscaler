@@ -34,7 +34,13 @@ import { restartGame, setLaunchOptions } from "../hooks/useRunningGame";
 import { useLiveStatus } from "../hooks/useLiveStatus";
 import { useI18n } from "../i18n";
 import { currentLaunchOptions } from "../launchOptions";
+import {
+  normalizeRestoredAppliedLaunch,
+  readAppliedLaunchMetadata,
+  setAppliedLaunchMetadata,
+} from "../prefs";
 import type {
+  AppliedLaunchMetadata,
   GameDetail as GameDetailData,
   LiveApplyResult,
   LiveContext,
@@ -178,7 +184,11 @@ export function GameDetail({
   const [setupView, setSetupView] = useState<"checklist" | "manual" | "logs">("checklist");
   const [autoBusy, setAutoBusy] = useState(false);
   const [restoreBusy, setRestoreBusy] = useState(false);
-  const [restoreSteam, setRestoreSteam] = useState<{ appid: string; value: string } | null>(null);
+  const [restoreSteam, setRestoreSteam] = useState<{
+    appid: string;
+    value: string;
+    appliedLaunch: AppliedLaunchMetadata | null;
+  } | null>(null);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [upgradingTarget, setUpgradingTarget] = useState<string | null>(null);
   const [upgradeDeferred, setUpgradeDeferred] = useState(false);
@@ -399,9 +409,19 @@ export function GameDetail({
         const launch = await currentLaunchOptions(appid);
         if (appid && launch === null)
           throw new Error(t("Steam launch options are unavailable. Reopen this page to retry."));
+        let appliedLaunch: AppliedLaunchMetadata | null = null;
+        if (appid) {
+          const persisted = await readAppliedLaunchMetadata(appid);
+          if (!persisted.ok) {
+            throw new Error(
+              t("Saved launch option records are unavailable. Reopen this page to retry."),
+            );
+          }
+          appliedLaunch = persisted.metadata;
+        }
         const result = await serializeTargetWrite(target, () =>
           mounted.current && selectionKeyRef.current === requestedKey
-            ? upgradeRuntime(target, gamePath, launch, gameName)
+            ? upgradeRuntime(target, gamePath, launch, gameName, appliedLaunch)
             : Promise.resolve(null),
         );
         if (!result) return;
@@ -515,6 +535,7 @@ export function GameDetail({
       const result = await rollbackInstall(detail.install.path, gamePath);
       if (!result.ok) throw new Error(result.error ?? t("Could not restore the previous install."));
       forgetTargetLiveRecord(detail.install.path);
+      const restoredAppliedLaunch = normalizeRestoredAppliedLaunch(result.applied_launch);
       let steamRestored = !appid;
       if (appid) {
         if (typeof result.launch_options !== "string") {
@@ -527,8 +548,17 @@ export function GameDetail({
         } else {
           const value = result.launch_options;
           steamRestored = setLaunchOptions(Number(appid), value);
-          setRestoreSteam(steamRestored ? null : { appid, value });
+          setRestoreSteam(
+            steamRestored ? null : { appid, value, appliedLaunch: restoredAppliedLaunch },
+          );
           if (steamRestored) {
+            if (restoredAppliedLaunch !== null) {
+              await setAppliedLaunchMetadata(
+                appid,
+                restoredAppliedLaunch.flags,
+                restoredAppliedLaunch.extraOverrides,
+              );
+            }
             try {
               await confirmRollbackLaunchOptions(gamePath);
             } catch {
@@ -563,8 +593,18 @@ export function GameDetail({
     const value = restoreSteam?.value ?? (typeof saved === "string" ? saved : null);
     const targetAppid = restoreSteam?.appid ?? appid;
     if (!targetAppid || value === null) return;
+    const restoredAppliedLaunch =
+      restoreSteam?.appliedLaunch ??
+      normalizeRestoredAppliedLaunch(detail?.install.rollback?.metadata?.applied_launch);
     const restored = setLaunchOptions(Number(targetAppid), value);
     if (restored) {
+      if (restoredAppliedLaunch !== null) {
+        await setAppliedLaunchMetadata(
+          targetAppid,
+          restoredAppliedLaunch.flags,
+          restoredAppliedLaunch.extraOverrides,
+        );
+      }
       setRestoreSteam(null);
       setRestoreError(null);
       try {

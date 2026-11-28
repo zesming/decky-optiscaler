@@ -3,9 +3,12 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fixtures, invocations } from "@decky/api";
 import {
+  applyManagedLaunchOptions,
   hasOverride,
   mergeWineOverrides,
+  preserveExistingInstall,
   reconcileLaunchOptions,
   stripLaunchOptions,
   stripOverride,
@@ -361,3 +364,166 @@ console.log("=== reconcileLaunchOptions ===");
     unsupportedShell.value === null,
   );
 }
+
+{
+  const stripShellOp = reconcileLaunchOptions({
+    current: 'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx11 && echo done',
+    oldFilename: "dxgi.dll",
+    nextFilename: "OptiScaler.asi",
+    nextFlags: [],
+    nextExtraOverrides: [],
+    persisted: { flags: ["-dx11"], extraOverrides: [] },
+    recordedOriginal: "",
+    applyNext: false,
+  });
+  check(
+    "reconcileLaunchOptions fails closed on && shell operator when stripping with applyNext=false",
+    stripShellOp.value === null,
+  );
+
+  const stripExpandedWine = reconcileLaunchOptions({
+    current: 'WINEDLLOVERRIDES="dxgi=n,b;$USER_DLLS" %command%',
+    oldFilename: "dxgi.dll",
+    nextFilename: "OptiScaler.asi",
+    nextFlags: [],
+    nextExtraOverrides: [],
+    persisted: { flags: [], extraOverrides: [] },
+    recordedOriginal: "",
+    applyNext: false,
+  });
+  check(
+    "reconcileLaunchOptions fails closed on expanded $USER_DLLS override when stripping with applyNext=false",
+    stripExpandedWine.value === null,
+  );
+}
+
+async function testManagedLaunchOptionsFailClosed() {
+  console.log("=== applyManagedLaunchOptions & preserveExistingInstall fail-closed ===");
+  const prevSteam = (globalThis as any).SteamClient;
+  const prefs = new Map<string, unknown>();
+  const steamLaunch = new Map<number, string>();
+  let steamWrites = 0;
+
+  (globalThis as any).SteamClient = {
+    Apps: {
+      GetAppLaunchOptions: async (id: number) => steamLaunch.get(id) ?? "",
+      SetAppLaunchOptions: (id: number, value: string) => {
+        steamWrites += 1;
+        steamLaunch.set(id, value);
+      },
+    },
+  };
+  fixtures.get_launch_options = (appid: string) => ({
+    found: true,
+    value: steamLaunch.get(Number(appid)) ?? "",
+    source: "harness",
+  });
+  fixtures.set_pref = (key: string, value: unknown) => {
+    if (value === null || value === undefined) prefs.delete(key);
+    else prefs.set(key, value);
+    return { ok: true };
+  };
+  fixtures.create_restore_point = () => ({ ok: true });
+
+  try {
+    // Comment 4726888111: transient getPref failure must fail closed without touching Steam or prefs
+    const appidPrefFail = 610001;
+    const originalSteam = 'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx11';
+    steamLaunch.set(appidPrefFail, originalSteam);
+    prefs.set(`applied_launch:${appidPrefFail}`, { flags: ["-dx11"], extraOverrides: [] });
+    fixtures.get_pref = () => {
+      throw new Error("transient backend pref read failure");
+    };
+    const setPrefBefore = invocations.filter((c) => c.name === "set_pref").length;
+    const writesBefore = steamWrites;
+
+    const failedReadResult = await applyManagedLaunchOptions({
+      appid: String(appidPrefFail),
+      oldFilename: "dxgi.dll",
+      nextFilename: "dxgi.dll",
+      nextFlags: ["-dx12"],
+      nextExtraOverrides: [],
+      recordedOriginal: "",
+      applyNext: true,
+    });
+    check(
+      "applyManagedLaunchOptions returns metadata_unreadable when getPref rejects",
+      !failedReadResult.ok && failedReadResult.reason === "metadata_unreadable",
+    );
+    check(
+      "applyManagedLaunchOptions leaves Steam and applied_launch pref untouched on getPref error",
+      steamLaunch.get(appidPrefFail) === originalSteam &&
+        steamWrites === writesBefore &&
+        invocations.filter((c) => c.name === "set_pref").length === setPrefBefore &&
+        JSON.stringify(prefs.get(`applied_launch:${appidPrefFail}`)) ===
+          JSON.stringify({ flags: ["-dx11"], extraOverrides: [] }),
+    );
+
+    // preserveExistingInstall also fails closed when getPref rejects
+    const rpCallsBefore = invocations.filter((c) => c.name === "create_restore_point").length;
+    const preserveFailed = await preserveExistingInstall(
+      "/games/pref-fail/bin",
+      "/games/pref-fail",
+      String(appidPrefFail),
+    );
+    check(
+      "preserveExistingInstall fails closed without calling create_restore_point when getPref rejects",
+      !preserveFailed.ok &&
+        invocations.filter((c) => c.name === "create_restore_point").length === rpCallsBefore,
+    );
+
+    // preserveExistingInstall passes applied_launch metadata as 4th argument when getPref succeeds
+    fixtures.get_pref = (key: string, fallback?: unknown) => ({
+      key,
+      value: prefs.has(key) ? prefs.get(key) : fallback ?? null,
+    });
+    const preserveOk = await preserveExistingInstall(
+      "/games/pref-ok/bin",
+      "/games/pref-ok",
+      String(appidPrefFail),
+    );
+    const rpCall = [...invocations].reverse().find((c) => c.name === "create_restore_point");
+    check(
+      "preserveExistingInstall forwards applied_launch metadata to create_restore_point",
+      preserveOk.ok &&
+        JSON.stringify(rpCall?.args[3]) ===
+          JSON.stringify({ flags: ["-dx11"], extraOverrides: [] }),
+    );
+
+    // Comment 4726888114: switching dxgi.dll (-dx11) -> OptiScaler.asi (applyNext: false) with
+    // `&& echo done` must fail closed with manual_merge and leave Steam and applied_launch intact
+    const appidShellFail = 610002;
+    const shellSteam = 'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx11 && echo done';
+    steamLaunch.set(appidShellFail, shellSteam);
+    prefs.set(`applied_launch:${appidShellFail}`, { flags: ["-dx11"], extraOverrides: [] });
+    const setPrefBeforeShell = invocations.filter((c) => c.name === "set_pref").length;
+    const writesBeforeShell = steamWrites;
+
+    const shellResult = await applyManagedLaunchOptions({
+      appid: String(appidShellFail),
+      oldFilename: "dxgi.dll",
+      nextFilename: "OptiScaler.asi",
+      nextFlags: [],
+      nextExtraOverrides: [],
+      recordedOriginal: "",
+      applyNext: false,
+      skipIfUnchanged: true,
+    });
+    check(
+      "applyManagedLaunchOptions fails closed with manual_merge on && echo done when stripping for .asi",
+      !shellResult.ok && shellResult.reason === "manual_merge",
+    );
+    check(
+      "applyManagedLaunchOptions leaves Steam and applied_launch intact on unparseable strip",
+      steamLaunch.get(appidShellFail) === shellSteam &&
+        steamWrites === writesBeforeShell &&
+        invocations.filter((c) => c.name === "set_pref").length === setPrefBeforeShell &&
+        JSON.stringify(prefs.get(`applied_launch:${appidShellFail}`)) ===
+          JSON.stringify({ flags: ["-dx11"], extraOverrides: [] }),
+    );
+  } finally {
+    (globalThis as any).SteamClient = prevSteam;
+  }
+}
+
+await testManagedLaunchOptionsFailClosed();

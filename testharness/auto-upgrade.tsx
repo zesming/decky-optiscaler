@@ -458,6 +458,55 @@ async function run() {
     (globalThis as any).appDetailsStore = previousDetails;
   }
 
+  // A Steam-owned game whose applied_launch metadata cannot be read must fail
+  // closed before calling upgrade_runtime so restore points never lose flags.
+  {
+    const item = makeCase("unreadable-applied-launch", { appid: "910007" });
+    const previousSteam = (globalThis as any).SteamClient;
+    const previousGetPref = fixtures.get_pref;
+    (globalThis as any).SteamClient = {
+      Apps: { GetAppLaunchOptions: async () => 'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx11' },
+    };
+    fixtures.get_pref = () => {
+      throw new Error("pref store offline");
+    };
+    fixtures.upgrade_runtime = () => ({ ok: true, upgraded: true });
+    const view = await mount(item);
+    check("unreadable applied_launch metadata prevents the automatic upgrade RPC",
+      renderCountFor(item.target) === 0 &&
+      view.host.textContent!.includes("Saved launch option records are unavailable"));
+    await unmount(view);
+    fixtures.get_pref = previousGetPref;
+    (globalThis as any).SteamClient = previousSteam;
+  }
+
+  // When applied_launch metadata IS present, upgrade_runtime receives it as its 5th argument.
+  {
+    const item = makeCase("with-applied-launch", { appid: "910008" });
+    const previousSteam = (globalThis as any).SteamClient;
+    const previousGetPref = fixtures.get_pref;
+    (globalThis as any).SteamClient = {
+      Apps: { GetAppLaunchOptions: async () => 'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx11' },
+    };
+    fixtures.get_pref = (key: string, fallback?: unknown) => ({
+      key,
+      value: key === "applied_launch:910008" ? { flags: ["-dx11"], extraOverrides: [] } : fallback ?? null,
+    });
+    fixtures.upgrade_runtime = (target: string) => {
+      const current = getCaseByTarget(target);
+      if (current) current.current = true;
+      return { ok: true, upgraded: true };
+    };
+    const view = await mount(item);
+    const calls = upgradeCalls(item.target);
+    check("auto-upgrade forwards persisted applied_launch metadata to upgrade_runtime",
+      calls.length === 1 &&
+      JSON.stringify(calls[0]?.args[4]) === JSON.stringify({ flags: ["-dx11"], extraOverrides: [] }));
+    await unmount(view);
+    fixtures.get_pref = previousGetPref;
+    (globalThis as any).SteamClient = previousSteam;
+  }
+
   console.log(`\nReact errors: ${reactErrors.length}`);
   if (reactErrors.length) reactErrors.slice(0, 8).forEach((message) => console.log(`  ! ${message}`));
   if (failures.length) {

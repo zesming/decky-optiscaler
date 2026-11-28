@@ -1,5 +1,6 @@
 import { callable } from "@decky/api";
 import type {
+  AppliedLaunchMetadata,
   AutoPlanResult,
   ConfigResult,
   Fsr4Source,
@@ -15,6 +16,7 @@ import type {
   MonitorReport,
   OptionChange,
   PayloadStatus,
+  RollbackMetadata,
   VerifyResult,
   WikiSearchResult,
   WikiStatus,
@@ -78,14 +80,22 @@ export const recordLaunchOptions = callable<
 
 /** Preserve the current managed installation and its Steam launch options once. */
 export const createRestorePoint = callable<
-  [targetDir: string, gamePath: string, launchOptions: string | null],
-  ActionResult & { available?: boolean; version?: string; metadata?: Record<string, unknown> }
+  [
+    targetDir: string,
+    gamePath: string,
+    launchOptions: string | null,
+    appliedLaunch?: AppliedLaunchMetadata | null,
+  ],
+  ActionResult & { available?: boolean; version?: string; metadata?: RollbackMetadata }
 >("create_restore_point");
 
 /** Restore a retained pre-upgrade installation snapshot. */
 export const rollbackInstall = callable<
   [targetDir: string, gamePath: string],
-  ActionResult & { launch_options?: string | null }
+  ActionResult & {
+    launch_options?: string | null;
+    applied_launch?: AppliedLaunchMetadata | null;
+  }
 >("rollback_install");
 
 /** Clear the persisted rollback launch-options retry marker once Steam accepts the restored value. */
@@ -94,7 +104,13 @@ export const confirmRollbackLaunchOptions = callable<[gamePath: string], ActionR
 );
 
 export const upgradeRuntime = callable<
-  [targetDir: string, gamePath: string, launchOptions: string | null, name: string],
+  [
+    targetDir: string,
+    gamePath: string,
+    launchOptions: string | null,
+    name: string,
+    appliedLaunch?: AppliedLaunchMetadata | null,
+  ],
   ActionResult & { upgraded?: boolean; deferred?: boolean; held?: boolean }
 >("upgrade_runtime");
 

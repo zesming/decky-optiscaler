@@ -820,6 +820,10 @@ export const ZH_CN: Record<string, string> = {
   "Leaves: {value}": "保留剩余内容：{value}",
   "Steam did not report the current launch options, so the install was left unchanged.":
     "未能读取当前 Steam 启动项，安装保持不变。",
+  "Could not read saved launch option records, so the install was left unchanged.":
+    "无法读取已记录的启动项信息，安装保持不变。",
+  "Saved launch option records are unavailable. Reopen this page to retry.":
+    "无法读取已记录的启动项信息，请重新打开此页面重试。",
   "Could not preserve the current install.": "无法备份当前安装。",
 
   // -- InstallPanel & WikiSearch --------------------------------------------
@@ -828,8 +832,16 @@ export const ZH_CN: Record<string, string> = {
   "Not now": "暂不设置",
   "Proton loads its own {filename} without this override. Merged preview:":
     "不设置此覆盖项时，Proton 会优先加载自带的 {filename}。合并预览：",
+  "Wiki launch options for {filename}. Merged preview:":
+    "{filename} 的 Wiki 启动项要求。合并预览：",
+  "{filename} needs no override. Updated Steam launch options preview:":
+    "{filename} 无需 DLL 覆盖。更新后的 Steam 启动项预览：",
+  "Saved launch option records could not be read. Try again before updating Steam.":
+    "无法读取已记录的启动项信息，请先重试再更新 Steam。",
   "Manual merge required. Add this override to your existing launch options: {opt}":
     "需要手动合并，请将此覆盖项添加到现有启动项中：{opt}",
+  "Manual cleanup required. Remove the previous OptiScaler override/flags in Steam manually.":
+    "需要手动清理，请在 Steam 启动项中手动移除旧的 OptiScaler 覆盖项或参数。",
   "Recommended file": "推荐文件名",
   "Source": "来源",
   "Also reported": "其他可用文件名",
@@ -896,8 +908,12 @@ export const ZH_CN: Record<string, string> = {
     ".asi 版本由 ASI 加载器加载，无需设置 DLL 覆盖。",
   "Current Steam options use complex shell syntax. Add this override manually:":
     "当前 Steam 启动项含复杂 Shell 语法，请手动添加此覆盖项：",
+  "Current Steam options use complex shell syntax. Remove the previous OptiScaler override/flags manually in Steam.":
+    "当前 Steam 启动项含复杂 Shell 语法，请在 Steam 中手动移除旧的 OptiScaler 覆盖项或参数。",
   "Proton loads its own {filename} without this override:":
     "未添加此覆盖项时，Proton 会加载自带的 {filename}：",
+  "Wiki launch options for {filename}:": "{filename} 的 Wiki 启动项要求：",
+  "Previous OptiScaler launch options can be cleaned up:": "可清理之前添加的 OptiScaler 启动项：",
   "Current Steam options could not be read, so Steam will not be overwritten automatically.":
     "未能读取当前 Steam 启动项，因此不会自动覆盖。",
   "Steam is passing": "当前 Steam 启动项",
@@ -985,12 +1001,20 @@ export const ZH_CN: Record<string, string> = {
   // -- Toasts & operational errors in SetupChecklist / InstallPanel ---------
   "Could not read Steam launch options": "无法读取 Steam 启动项",
   "The current value is unknown, so it was left unchanged.": "未能读取当前值，已保持原样。",
+  "Could not read saved launch option records": "无法读取已记录的启动项信息",
+  "Steam was left unchanged so previous flags are not lost. Try again.":
+    "为避免丢失原有参数，Steam 启动项保持不变，请重试。",
+  "Set up again — could not read launch option records": "重新配置完成 — 无法读取启动项记录",
+  "Saved launch-option tracking could not be read, so Steam was left unchanged. Retry or check Steam for: {opt}":
+    "无法读取已记录的启动项跟踪信息，Steam 启动项未作更改。请重试或在 Steam 中确认：{opt}",
   "Could not preserve launch options": "无法备份原有启动项",
   "Steam was not changed.": "Steam 启动项未作修改。",
   "Steam was left unchanged.": "Steam 启动项未作修改。",
   "Merge launch options manually": "请手动合并启动项",
   "Steam was left unchanged because its shell syntax cannot be merged safely. Required override: {opt}":
     "当前启动项语法复杂，已保持不变。请手动添加：{opt}",
+  "Steam was left unchanged because its shell syntax cannot be cleaned up safely. Remove the previous OptiScaler override/flags manually in Steam.":
+    "当前启动项语法复杂，无法安全清理，已保持不变。请在 Steam 中手动移除旧的 OptiScaler 覆盖项或参数。",
   "Launch options updated": "Steam 启动项已更新",
   "OptiScaler launch options removed": "已移除 OptiScaler 启动项",
   "Could not reach Steam": "无法连接 Steam",

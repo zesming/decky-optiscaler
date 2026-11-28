@@ -1293,6 +1293,199 @@ async function testSetupChecklistReapplyLaunchFlags() {
       `got: ${JSON.stringify(afterF)}`,
     );
     await viewF.unmount();
+
+    // Case G (Comment 4726888105): With dxgi.dll installed, selecting winmm.dll in InstallPanel
+    // dropdown and clicking "Set launch options for me" directly MUST target installed dxgi.dll!
+    prefs.clear();
+    prefs.set("remember_choices", true);
+    const appidG = 510007;
+    steamLaunch.set(appidG, 'WINEDLLOVERRIDES="dxgi=n,b" %command%');
+    const statusWithAsi: PayloadStatus = {
+      ...BUNDLE_STATUS,
+      proxy_filenames: ["dxgi.dll", "winmm.dll", "OptiScaler.asi"],
+    };
+    const installViewG = await mount(
+      <InstallPanel
+        detail={makeDetail("")}
+        status={statusWithAsi}
+        appid={String(appidG)}
+        live={null}
+        running={false}
+        autoPlan={{
+          plan: makePlan([]),
+          recommendation: null,
+          loading: false,
+          reload: async () => {},
+        }}
+        onChanged={async () => {}}
+      />,
+    );
+    const winmmOpt = installViewG.host.querySelector<HTMLElement>(
+      '[data-mock="DropdownItem"][data-label="Filename override"] [data-opt-value="winmm.dll"]',
+    );
+    check("InstallPanel Filename override dropdown exposes winmm.dll", Boolean(winmmOpt));
+    await act(async () => { winmmOpt?.click(); });
+    await settle();
+    check(
+      "InstallPanel launch preview still targets installed dxgi.dll while dropdown holds uncommitted winmm.dll",
+      installViewG.host.textContent!.includes('WINEDLLOVERRIDES="dxgi=n,b" %command%') &&
+        !installViewG.host.textContent!.includes("winmm=n,b"),
+    );
+    const setLaunchBtnG = findAll(installViewG.host, '[data-mock="ButtonItem"]')
+      .find((node) => node.textContent?.includes("Set launch options for me"));
+    await act(async () => { setLaunchBtnG?.click(); });
+    await settle();
+    const afterG = steamLaunch.get(appidG) ?? "";
+    check(
+      "Clicking 'Set launch options for me' directly keeps installed dxgi=n,b instead of uncommitted winmm=n,b",
+      afterG === 'WINEDLLOVERRIDES="dxgi=n,b" %command%',
+      `got: ${JSON.stringify(afterG)}`,
+    );
+    await installViewG.unmount();
+
+    // Case H (Comment 4726888109): Switching from installed dxgi.dll to OptiScaler.asi
+    // (1) with NO wiki flags -> strips old dxgi=n,b from Steam and clears applied_launch
+    prefs.clear();
+    prefs.set("remember_choices", true);
+    const appidH1 = 510008;
+    steamLaunch.set(appidH1, 'WINEDLLOVERRIDES="dxgi=n,b" %command% -myflag');
+    await setAppliedLaunchMetadata(String(appidH1), ["-dx11"], []);
+    steamLaunch.set(appidH1, 'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx11 -myflag');
+    shownModals.length = 0;
+    const installViewH1 = await mount(
+      <InstallPanel
+        detail={makeDetail("")}
+        status={statusWithAsi}
+        appid={String(appidH1)}
+        live={null}
+        running={false}
+        autoPlan={{
+          plan: makePlan([]),
+          recommendation: null,
+          loading: false,
+          reload: async () => {},
+        }}
+        onChanged={async () => {}}
+      />,
+    );
+    const asiOpt1 = installViewH1.host.querySelector<HTMLElement>(
+      '[data-mock="DropdownItem"][data-label="Filename override"] [data-opt-value="OptiScaler.asi"]',
+    );
+    await act(async () => { asiOpt1?.click(); });
+    await settle();
+    const switchAsiBtn1 = findAll(installViewH1.host, '[data-mock="ButtonItem"]')
+      .find((node) => node.textContent?.includes("Switch to OptiScaler.asi"));
+    check("InstallPanel exposes Switch to OptiScaler.asi button", Boolean(switchAsiBtn1));
+    await act(async () => { switchAsiBtn1?.click(); });
+    await settle();
+    check(
+      "Switching dxgi.dll -> OptiScaler.asi (no flags) prompts to clean up old dxgi=n,b and stale -dx11",
+      shownModals.length === 1 &&
+        (shownModals[0].props as { launchOption?: string }).launchOption === "%command% -myflag",
+      `modals=${shownModals.length} preview=${JSON.stringify((shownModals[0]?.props as { launchOption?: string } | undefined)?.launchOption)}`,
+    );
+    await respondLatestModal("ok");
+    await settle();
+    const afterH1 = steamLaunch.get(appidH1) ?? "";
+    check(
+      "Accepting cleanup after switching to OptiScaler.asi strips dxgi=n,b and -dx11 while keeping -myflag and clearing pref",
+      afterH1 === "%command% -myflag" && !prefs.has(`applied_launch:${appidH1}`),
+      `steam=${JSON.stringify(afterH1)} pref=${JSON.stringify(prefs.get(`applied_launch:${appidH1}`))}`,
+    );
+    await installViewH1.unmount();
+
+    // (2) Switching from installed dxgi.dll to OptiScaler.asi WITH wiki launch_flags: ["-dx12"]
+    // -> strips dxgi=n,b and applies -dx12; standalone button also shown for installed .asi with wiki flags
+    prefs.clear();
+    prefs.set("remember_choices", true);
+    const appidH2 = 510009;
+    steamLaunch.set(appidH2, 'WINEDLLOVERRIDES="dxgi=n,b" %command%');
+    shownModals.length = 0;
+    const installViewH2 = await mount(
+      <InstallPanel
+        detail={makeDetail("")}
+        status={statusWithAsi}
+        appid={String(appidH2)}
+        live={null}
+        running={false}
+        autoPlan={{
+          plan: {
+            ...makePlan(["-dx12"]),
+            filename: "OptiScaler.asi",
+            launch_options: "%command% -dx12",
+          },
+          recommendation: null,
+          loading: false,
+          reload: async () => {},
+        }}
+        onChanged={async () => {}}
+      />,
+    );
+    const asiOpt2 = installViewH2.host.querySelector<HTMLElement>(
+      '[data-mock="DropdownItem"][data-label="Filename override"] [data-opt-value="OptiScaler.asi"]',
+    );
+    await act(async () => { asiOpt2?.click(); });
+    await settle();
+    const switchAsiBtn2 = findAll(installViewH2.host, '[data-mock="ButtonItem"]')
+      .find((node) => node.textContent?.includes("Switch to OptiScaler.asi"));
+    await act(async () => { switchAsiBtn2?.click(); });
+    await settle();
+    check(
+      "Switching dxgi.dll -> OptiScaler.asi with wiki -dx12 previews stripped proxy + -dx12",
+      shownModals.length === 1 &&
+        (shownModals[0].props as { launchOption?: string }).launchOption === "%command% -dx12",
+      `modals=${shownModals.length} preview=${JSON.stringify((shownModals[0]?.props as { launchOption?: string } | undefined)?.launchOption)}`,
+    );
+    await respondLatestModal("ok");
+    await settle();
+    const afterH2 = steamLaunch.get(appidH2) ?? "";
+    const metaH2 = prefs.get(`applied_launch:${appidH2}`) as { flags?: string[]; extraOverrides?: string[] } | undefined;
+    check(
+      "Accepting prompt after switching to OptiScaler.asi with wiki -dx12 strips dxgi=n,b and sets -dx12",
+      afterH2 === "%command% -dx12" &&
+        JSON.stringify(metaH2) === JSON.stringify({ flags: ["-dx12"], extraOverrides: [] }),
+      `steam=${JSON.stringify(afterH2)} meta=${JSON.stringify(metaH2)}`,
+    );
+    await installViewH2.unmount();
+
+    // Installed OptiScaler.asi with wiki -dx12 still offers standalone "Set launch options for me"
+    const asiInstalledDetail = makeDetail("");
+    asiInstalledDetail.install.filename = "OptiScaler.asi";
+    steamLaunch.set(appidH2, "");
+    const installViewH3 = await mount(
+      <InstallPanel
+        detail={asiInstalledDetail}
+        status={statusWithAsi}
+        appid={String(appidH2)}
+        live={null}
+        running={false}
+        autoPlan={{
+          plan: {
+            ...makePlan(["-dx12"]),
+            filename: "OptiScaler.asi",
+            launch_options: "%command% -dx12",
+          },
+          recommendation: null,
+          loading: false,
+          reload: async () => {},
+        }}
+        onChanged={async () => {}}
+      />,
+    );
+    const setLaunchBtnH3 = findAll(installViewH3.host, '[data-mock="ButtonItem"]')
+      .find((node) => node.textContent?.includes("Set launch options for me"));
+    check(
+      "Installed OptiScaler.asi with wiki launch flags still exposes 'Set launch options for me'",
+      Boolean(setLaunchBtnH3),
+    );
+    await act(async () => { setLaunchBtnH3?.click(); });
+    await settle();
+    check(
+      "Clicking 'Set launch options for me' on installed OptiScaler.asi applies wiki -dx12",
+      steamLaunch.get(appidH2) === "%command% -dx12",
+      `got: ${JSON.stringify(steamLaunch.get(appidH2))}`,
+    );
+    await installViewH3.unmount();
   } finally {
     (globalThis as any).SteamClient = prevSteam;
   }

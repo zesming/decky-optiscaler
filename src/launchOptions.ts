@@ -26,11 +26,10 @@ import { preferRecentLaunchOptions } from "./launchOptionState";
 import { t } from "./i18n";
 import {
   clearAppliedLaunchMetadata,
-  getAppliedLaunchMetadata,
+  readAppliedLaunchMetadata,
   setAppliedLaunchMetadata,
 } from "./prefs";
-import type { AppliedLaunchMetadata } from "./prefs";
-import type { LaunchRecord } from "./types";
+import type { AppliedLaunchMetadata, LaunchRecord } from "./types";
 
 /** What to do with the launch options when OptiScaler is removed. */
 export type LaunchAction = "restore" | "clear" | "keep";
@@ -759,8 +758,47 @@ export function reconcileLaunchOptions(
     (item) => !nextOverrideStems.has(overrideStem(item).toLowerCase()),
   );
 
-  const needsStrip =
-    filenameChanged || removedFlags.length > 0 || removedExtraOverrides.length > 0;
+  const oldProxyToStrip =
+    filenameChanged && !trimmedOld.toLowerCase().endsWith(".asi") ? [trimmedOld] : [];
+  const stemsToStrip = [...oldProxyToStrip, ...removedExtraOverrides];
+  const needsOverrideStrip = stemsToStrip.length > 0;
+  const needsFlagStrip = removedFlags.length > 0;
+  const needsStrip = needsOverrideStrip || needsFlagStrip;
+
+  if (needsStrip && input.current.trim() !== "") {
+    if (needsOverrideStrip) {
+      const prefix = environmentPrefix(input.current);
+      const safeWine =
+        prefix !== null &&
+        prefix.assignments.every((token) => {
+          if (!isWineAssignmentToken(token)) return true;
+          const assignment = assignmentValue(token.raw);
+          return Boolean(assignment && isSafeWineValue(assignment));
+        });
+      if (!safeWine) {
+        return {
+          value: null,
+          removedFlags,
+          removedExtraOverrides,
+          nextOwned: { flags: persistedFlags, extraOverrides: persistedExtraOverrides },
+        };
+      }
+    }
+    if (needsFlagStrip) {
+      const currentArgs = gameArgumentTokens(input.current);
+      const originalArgs =
+        input.recordedOriginal === null ? [] : gameArgumentTokens(input.recordedOriginal);
+      if (currentArgs === null || originalArgs === null) {
+        return {
+          value: null,
+          removedFlags,
+          removedExtraOverrides,
+          nextOwned: { flags: persistedFlags, extraOverrides: persistedExtraOverrides },
+        };
+      }
+    }
+  }
+
   const base = needsStrip
     ? stripLaunchOptions(
         input.current,
@@ -863,7 +901,12 @@ export type ApplyManagedLaunchOptionsResult =
   | { ok: true; value: string; changed: boolean; nextOwned: AppliedLaunchMetadata }
   | {
       ok: false;
-      reason: "unreadable" | "preserve_failed" | "manual_merge" | "steam_rejected";
+      reason:
+        | "unreadable"
+        | "metadata_unreadable"
+        | "preserve_failed"
+        | "manual_merge"
+        | "steam_rejected";
       value?: string;
     };
 
@@ -879,6 +922,11 @@ export async function applyManagedLaunchOptions(
   let latest = await currentLaunchOptions(input.appid);
   if (latest === null) {
     return { ok: false, reason: "unreadable" };
+  }
+
+  const persistedResult = await readAppliedLaunchMetadata(input.appid);
+  if (!persistedResult.ok) {
+    return { ok: false, reason: "metadata_unreadable" };
   }
 
   let effectiveRecordedOriginal = input.recordedOriginal;
@@ -898,14 +946,13 @@ export async function applyManagedLaunchOptions(
     }
   }
 
-  const persisted = await getAppliedLaunchMetadata(input.appid);
   const reconciled = reconcileLaunchOptions({
     current: latest,
     oldFilename: input.oldFilename,
     nextFilename: input.nextFilename,
     nextFlags: input.nextFlags,
     nextExtraOverrides: input.nextExtraOverrides,
-    persisted,
+    persisted: persistedResult.metadata,
     recordedOriginal: effectiveRecordedOriginal,
     applyNext,
   });
@@ -958,8 +1005,19 @@ export async function preserveExistingInstall(
       error: t("Steam did not report the current launch options, so the install was left unchanged."),
     };
   }
+  let appliedLaunch: AppliedLaunchMetadata | null = null;
+  if (appid) {
+    const persisted = await readAppliedLaunchMetadata(appid);
+    if (!persisted.ok) {
+      return {
+        ok: false,
+        error: t("Could not read saved launch option records, so the install was left unchanged."),
+      };
+    }
+    appliedLaunch = persisted.metadata;
+  }
   try {
-    const result = await createRestorePoint(targetDir, gamePath, launchOptions);
+    const result = await createRestorePoint(targetDir, gamePath, launchOptions, appliedLaunch);
     return result.ok
       ? result
       : { ok: false, error: result.error ?? t("Could not preserve the current install.") };

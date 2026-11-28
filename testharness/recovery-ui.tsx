@@ -388,6 +388,171 @@ async function run() {
     button(refreshFailure.host, "Remove")?.getAttribute("data-disabled") !== "true", "post-remove refresh failure");
   assert.deepEqual(finalWrites, [saved], "a refresh error after successful removal must not restore the old override");
   await refreshFailure.unmount();
+
+  // Comment 4726888098: Restore point snapshots applied_launch (["-dx11"]); after updating to -dx12,
+  // restoring puts back Steam launch options AND applied_launch (ONLY after setLaunchOptions succeeds,
+  // including retry path), so a subsequent Re-apply to -dx12 strips -dx11 cleanly!
+  {
+    const prevPlan = fixtures.get_auto_plan;
+    const prevSetPref = fixtures.set_pref;
+    const prevCreateRp = fixtures.create_restore_point;
+    const prevAutoInstall = fixtures.auto_install;
+    const prevRollback = fixtures.rollback_install;
+    try {
+      const rpPath = "/games/recovery-applied-launch";
+      const rpApp = "9410098";
+      const dx11Steam = 'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx11';
+      const dx12Steam = 'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx12';
+      const dx12Plan = {
+        plan: {
+          available: true,
+          game: "Applied Launch Game",
+          source: "wiki entry",
+          wiki_url: "https://example.invalid/wiki/AppliedLaunch",
+          filename: "dxgi.dll",
+          filename_source: "wiki",
+          launch_flags: ["-dx12"],
+          launch_options: dx12Steam,
+          reframework: null,
+          optipatcher: false,
+          settings: [],
+          framegen: null,
+          hotkey: null,
+          unresolved: [],
+          warnings: [],
+        },
+        recommendation: {
+          matched: true,
+          game: "Applied Launch Game",
+          list_available: true,
+          filename: "dxgi.dll",
+          filename_source: "wiki",
+          alternatives: [],
+          notes: null,
+          detail: {},
+          list_meta: { revision: "stable" },
+        },
+      };
+      fixtures.get_auto_plan = () => dx12Plan;
+      fixtures.set_pref = (key: string, value: unknown) => {
+        if (value === null || value === undefined) prefValues.delete(key);
+        else prefValues.set(key, value);
+        return { ok: true };
+      };
+      let capturedSnapshot: { launch: string | null; applied: unknown } | null = null;
+      fixtures.create_restore_point = (
+        _target: string,
+        _gamePath: string,
+        launch: string | null,
+        applied: unknown,
+      ) => {
+        capturedSnapshot = { launch, applied };
+        return { ok: true, available: true };
+      };
+      fixtures.auto_install = () => ({ ok: true, plan: dx12Plan.plan });
+
+      // Start on -dx11 install and run Re-apply -> snapshots { flags: ["-dx11"] } and upgrades to -dx12
+      prefValues.set(`applied_launch:${rpApp}`, { flags: ["-dx11"], extraOverrides: [] });
+      current = dx11Steam;
+      steam(() => current, (_id, value) => { current = value; });
+      const rpDetail = makeDetail(rpPath, "", true, dx11Steam, false);
+      rpDetail.install.rollback.metadata = {
+        launch_options: dx11Steam,
+        applied_launch: { flags: ["-dx11"], extraOverrides: [] },
+      } as any;
+
+      const view = await renderGame(rpPath, rpApp, rpDetail);
+      await waitFor(() => Boolean(button(view.host, "Set up again")), "Set up again button");
+      await click(view.host, "Set up again");
+      await waitFor(() => current === dx12Steam, "initial reapply to -dx12");
+      assert.deepEqual(
+        capturedSnapshot,
+        { launch: dx11Steam, applied: { flags: ["-dx11"], extraOverrides: [] } },
+        "create_restore_point must snapshot both Steam launch options and applied_launch metadata",
+      );
+      assert.deepEqual(
+        prefValues.get(`applied_launch:${rpApp}`),
+        { flags: ["-dx12"], extraOverrides: [] },
+        "reapply must update applied_launch to ['-dx12']",
+      );
+
+      // Now simulate rollback where Steam rejects the first setLaunchOptions write:
+      // applied_launch MUST stay ['-dx12'] until retry succeeds!
+      let rejectRestoreSteam = true;
+      steam(() => current, (_id, value) => {
+        if (rejectRestoreSteam) throw new Error("Steam rejected restore");
+        current = value;
+      });
+      fixtures.rollback_install = () => {
+        gameDetail.install.rollback.launch_pending = true;
+        return {
+          ok: true,
+          launch_options: dx11Steam,
+          applied_launch: { flags: ["-dx11"], extraOverrides: [] },
+          launch_pending: true,
+        };
+      };
+      shownModals.length = 0;
+      await click(view.host, "Restore previous install");
+      await waitFor(() => shownModals.length === 1, "applied_launch Restore ConfirmModal");
+      await respondModal("ok");
+      await waitFor(() => Boolean(button(view.host, "Retry launch options")), "Retry launch options button");
+      assert.deepEqual(
+        prefValues.get(`applied_launch:${rpApp}`),
+        { flags: ["-dx12"], extraOverrides: [] },
+        "applied_launch must NOT be overwritten before Steam accepts the restored launch options",
+      );
+
+      // Retry succeeds -> Steam gets -dx11 AND applied_launch is restored to ['-dx11']
+      rejectRestoreSteam = false;
+      const confirmBefore = count("confirm_rollback_launch_options", rpPath);
+      await click(view.host, "Retry launch options");
+      await waitFor(
+        () => count("confirm_rollback_launch_options", rpPath) > confirmBefore,
+        "confirm_rollback_launch_options after retry",
+      );
+      assert.equal(current, dx11Steam, "retry restores Steam launch options to -dx11");
+      assert.deepEqual(
+        prefValues.get(`applied_launch:${rpApp}`),
+        { flags: ["-dx11"], extraOverrides: [] },
+        "retry restores applied_launch to ['-dx11'] after Steam write succeeds",
+      );
+
+      // Click Re-apply again with -dx12 -> Steam MUST end up with ONLY -dx12 (not -dx12 -dx11)!
+      await click(view.host, "Set up again");
+      await waitFor(() => current === dx12Steam, "second reapply after rollback");
+      assert.equal(
+        current,
+        dx12Steam,
+        "Re-apply after restore must strip restored -dx11 and leave only -dx12",
+      );
+      assert.ok(!String(current).includes("-dx11"), "stale -dx11 must not linger after post-restore Re-apply");
+
+      // Also verify restoring an explicit empty applied_launch ({ flags: [], extraOverrides: [] })
+      // clears applied_launch pref cleanly after Steam accepts the launch options.
+      const cleanSteam = 'WINEDLLOVERRIDES="dxgi=n,b" %command%';
+      fixtures.rollback_install = () => ({
+        ok: true,
+        launch_options: cleanSteam,
+        applied_launch: { flags: [], extraOverrides: [] },
+        launch_pending: true,
+      });
+      shownModals.length = 0;
+      await click(view.host, "Restore previous install");
+      await waitFor(() => shownModals.length === 1, "empty applied_launch Restore ConfirmModal");
+      await respondModal("ok");
+      await waitFor(() => current === cleanSteam && !prefValues.has(`applied_launch:${rpApp}`), "empty applied_launch cleared");
+      assert.equal(prefValues.has(`applied_launch:${rpApp}`), false, "explicit empty applied_launch must clear pref");
+
+      await view.unmount();
+    } finally {
+      fixtures.get_auto_plan = prevPlan;
+      fixtures.set_pref = prevSetPref;
+      fixtures.create_restore_point = prevCreateRp;
+      fixtures.auto_install = prevAutoInstall;
+      fixtures.rollback_install = prevRollback;
+    }
+  }
 }
 
 const oldWarn = console.warn;

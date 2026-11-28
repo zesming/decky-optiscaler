@@ -16,6 +16,7 @@ import {
   applyManagedLaunchOptions,
   currentLaunchOptions,
   launchOptionFor,
+  mergeLaunchOptions,
   preserveExistingInstall,
   reconcileLaunchOptions,
   recordedValue,
@@ -24,6 +25,7 @@ import {
   PREF_INSTALL_LAUNCH,
   getAppliedLaunchMetadata,
   isRemembering,
+  readAppliedLaunchMetadata,
   recall,
   remember,
 } from "../prefs";
@@ -67,12 +69,16 @@ interface Props {
 function LaunchOptionsPrompt({
   filename,
   launchOption,
+  needsProxy = true,
+  cleanupOnly = false,
   canRemember,
   closeModal,
   onDecide,
 }: Readonly<{
   filename: string;
   launchOption: string;
+  needsProxy?: boolean;
+  cleanupOnly?: boolean;
   /** False once the user has turned remembering off under Settings. */
   canRemember: boolean;
   closeModal?: () => void;
@@ -80,6 +86,11 @@ function LaunchOptionsPrompt({
 }>) {
   const { t } = useI18n();
   const [rememberIt, setRememberIt] = useState(false);
+  const promptText = cleanupOnly
+    ? t("{filename} needs no override. Updated Steam launch options preview:", { filename })
+    : !needsProxy
+      ? t("Wiki launch options for {filename}. Merged preview:", { filename })
+      : t("Proton loads its own {filename} without this override. Merged preview:", { filename });
   return (
     <ConfirmModal
       strTitle={t("Set the Steam launch options?")}
@@ -90,9 +101,9 @@ function LaunchOptionsPrompt({
       onCancel={() => onDecide(false, rememberIt)}
     >
       <div style={{ fontSize: "14px", lineHeight: 1.5 }}>
-        {t("Proton loads its own {filename} without this override. Merged preview:", { filename })}
+        {promptText}
         <div style={{ margin: "8px 0" }}>
-          <Mono>{launchOption}</Mono>
+          <Mono>{launchOption || t("(empty)")}</Mono>
         </div>
       </div>
       {canRemember ? (
@@ -196,30 +207,56 @@ export function InstallPanel({
     void refreshLaunchOptions();
   }, [refreshLaunchOptions, detail.install.installed]);
 
-  // An .asi build is loaded by an ASI loader, so Proton has nothing to shadow.
-  const needsNoOverride = filename.toLowerCase().endsWith(".asi");
-  const launchReadRequired = Boolean(
-    appid &&
-      (detail.install.installed || (!detail.install.installed && !needsNoOverride)),
-  );
-  const launchUnavailable = launchReadRequired && (!launchRead || launchNow === null);
+  // An .asi build is loaded by an ASI loader, so Proton has no proxy DLL to
+  // shadow, though a wiki plan can still require game flags or extra overrides.
   const plannedFlags = plan?.launch_flags ?? [];
   const extraOverrides = plan?.reframework?.override ? [plan.reframework.override] : [];
+  const needsProxyFor = (name: string) => !name.toLowerCase().endsWith(".asi");
+  const needsLaunchFor = (name: string) =>
+    needsProxyFor(name) || plannedFlags.length > 0 || extraOverrides.length > 0;
+  const fallbackLaunchCommandFor = (name: string) => {
+    if (
+      plan?.available &&
+      plan.filename.toLowerCase() === name.toLowerCase() &&
+      plan.launch_options
+    ) {
+      return plan.launch_options;
+    }
+    if (!needsLaunchFor(name)) return launchOptionFor(name);
+    return mergeLaunchOptions("", name, plannedFlags, extraOverrides) ?? launchOptionFor(name);
+  };
+
+  // Standalone launch-options UI always targets the DLL actually installed on
+  // disk; changing the filename dropdown alone does not move files on disk.
+  const installedFilename = detail.install.installed
+    ? (detail.install.filename ?? filename)
+    : filename;
+  const selectedNeedsLaunch = needsLaunchFor(filename);
+  const installedNeedsProxy = needsProxyFor(installedFilename);
+  const installedNeedsLaunch = needsLaunchFor(installedFilename);
+  const hasStalePersistedLaunch =
+    persistedLaunch.flags.length > 0 || persistedLaunch.extraOverrides.length > 0;
+  const launchDisplayRequired =
+    installedNeedsLaunch || (detail.install.installed && hasStalePersistedLaunch);
+  const launchReadRequired = Boolean(appid && (detail.install.installed || selectedNeedsLaunch));
+  const launchUnavailable = launchReadRequired && (!launchRead || launchNow === null);
+  const fallbackLaunchCommand = fallbackLaunchCommandFor(installedFilename);
   const mergedLaunchOption =
     launchNow === null
       ? null
       : reconcileLaunchOptions({
           current: launchNow,
           oldFilename: detail.install.installed ? detail.install.filename : null,
-          nextFilename: filename,
+          nextFilename: installedFilename,
           nextFlags: plannedFlags,
           nextExtraOverrides: extraOverrides,
           persisted: persistedLaunch,
           recordedOriginal: recordedValue(detail.install.launch_record),
-          applyNext: true,
+          applyNext: installedNeedsLaunch,
         }).value;
-  const launchManualMergeRequired = launchNow !== null && mergedLaunchOption === null;
-  const launchCommand = mergedLaunchOption ?? launchOptionFor(filename);
+  const launchManualMergeRequired =
+    launchDisplayRequired && launchNow !== null && mergedLaunchOption === null;
+  const launchCommand = mergedLaunchOption ?? fallbackLaunchCommand;
 
   const beforeManagedMutation = async () => {
     await onBeforeMutation?.();
@@ -264,8 +301,9 @@ export function InstallPanel({
       }
       if (!targetWritable) throw new Error(t("The chosen install folder is not writable."));
       await beforeManagedMutation();
+      const targetFilename = filename;
       const launchAtInstall = appid ? await currentLaunchOptions(appid) : null;
-      if (!detail.install.installed && appid && !needsNoOverride) {
+      if (!detail.install.installed && appid && needsLaunchFor(targetFilename)) {
         if (launchAtInstall === null) {
           throw new Error(
             t("Steam launch options could not be read. The install was left unchanged."),
@@ -280,7 +318,7 @@ export function InstallPanel({
       const previousFilename = detail.install.installed ? detail.install.filename : null;
       const result = await install(
         target,
-        filename,
+        targetFilename,
         firstInstall ? preserveIni : true,
         optipatcher,
         detail.path,
@@ -290,13 +328,14 @@ export function InstallPanel({
       if (result.ok) {
         toaster.toast({
           title: t("OptiScaler installed"),
-          body: `${filename} in ${target.split("/").slice(-2).join("/")}`,
+          body: `${targetFilename} in ${target.split("/").slice(-2).join("/")}`,
         });
         await onChanged();
         await offerLaunchOptions(
           true,
           previousFilename,
           recordedValue(detail.install.launch_record) ?? launchAtInstall,
+          targetFilename,
         );
       } else {
         toaster.toast({ title: t("Install failed"), body: String(result.error) });
@@ -316,62 +355,99 @@ export function InstallPanel({
     justInstalled = false,
     oldFilename?: string | null,
     recordedAtInstall?: string | null,
+    targetFilename = installedFilename,
   ) => {
-    if (!appid || needsNoOverride) return;
-    const [latest, persisted] = await Promise.all([
+    if (!appid) return;
+    const nextFilename = targetFilename;
+    const nextNeedsProxy = needsProxyFor(nextFilename);
+    const nextNeedsLaunch = needsLaunchFor(nextFilename);
+    const effectiveOldFilename =
+      oldFilename !== undefined
+        ? oldFilename
+        : detail.install.installed
+          ? detail.install.filename
+          : null;
+    const trimmedOld = (effectiveOldFilename ?? "").trim();
+    const filenameChanged =
+      Boolean(trimmedOld) && trimmedOld.toLowerCase() !== nextFilename.trim().toLowerCase();
+    const oldNeededProxy = Boolean(trimmedOld) && needsProxyFor(trimmedOld);
+
+    const [latest, persistedResult] = await Promise.all([
       currentLaunchOptions(appid),
-      getAppliedLaunchMetadata(appid),
+      readAppliedLaunchMetadata(appid),
     ]);
     if (latest !== null) {
       setLaunchNow(latest);
       setLaunchRead(true);
     }
-    setPersistedLaunch(persisted);
+    if (persistedResult.ok) {
+      setPersistedLaunch(persistedResult.metadata);
+    }
     const effectiveRecordedOriginal =
       recordedAtInstall !== undefined
         ? recordedAtInstall
         : recordedValue(detail.install.launch_record);
-    const reconciledPreview =
-      latest === null
+    const reconciled =
+      latest === null || !persistedResult.ok
         ? null
         : reconcileLaunchOptions({
             current: latest,
-            oldFilename:
-              oldFilename !== undefined
-                ? oldFilename
-                : detail.install.installed
-                  ? detail.install.filename
-                  : null,
-            nextFilename: filename,
+            oldFilename: effectiveOldFilename,
+            nextFilename,
             nextFlags: plannedFlags,
             nextExtraOverrides: extraOverrides,
-            persisted,
+            persisted: persistedResult.metadata,
             recordedOriginal: effectiveRecordedOriginal,
-            applyNext: true,
-          }).value;
+            applyNext: nextNeedsLaunch,
+          });
+    const oldNeedsCleanup =
+      (filenameChanged && oldNeededProxy) ||
+      Boolean(
+        reconciled &&
+          (reconciled.removedFlags.length > 0 ||
+            reconciled.removedExtraOverrides.length > 0 ||
+            reconciled.value === null),
+      ) ||
+      (!persistedResult.ok && Boolean(trimmedOld));
+    if (!nextNeedsLaunch && !oldNeedsCleanup) return;
+
+    const fallbackOpt = fallbackLaunchCommandFor(nextFilename);
     const preview =
       latest === null
-        ? launchOptionFor(filename)
-        : reconciledPreview ??
-          t("Manual merge required. Add this override to your existing launch options: {opt}", {
-            opt: launchOptionFor(filename),
-          });
+        ? nextNeedsLaunch
+          ? fallbackOpt
+          : ""
+        : !persistedResult.ok
+          ? t("Saved launch option records could not be read. Try again before updating Steam.")
+          : reconciled && reconciled.value !== null
+            ? reconciled.value
+            : nextNeedsLaunch
+              ? t("Manual merge required. Add this override to your existing launch options: {opt}", {
+                  opt: fallbackOpt,
+                })
+              : t(
+                  "Manual cleanup required. Remove the previous OptiScaler override/flags in Steam manually.",
+                );
     const remembered = await recall(PREF_INSTALL_LAUNCH);
     if (remembered === "never") return;
     const applyOptions = {
       confirmedTarget: justInstalled ? target : undefined,
-      oldFilename,
+      oldFilename: effectiveOldFilename,
+      nextFilename,
+      applyNext: nextNeedsLaunch,
       recordedOriginal: effectiveRecordedOriginal,
     };
     if (remembered === "always") {
-      void applyLaunchOptions(applyOptions);
+      await applyLaunchOptions(applyOptions);
       return;
     }
     const canRemember = await isRemembering();
     showModal(
       <LaunchOptionsPrompt
-        filename={filename}
+        filename={nextFilename}
         launchOption={preview}
+        needsProxy={nextNeedsProxy}
+        cleanupOnly={!nextNeedsLaunch}
         canRemember={canRemember}
         onDecide={(apply, rememberIt) => {
           if (rememberIt) void remember(PREF_INSTALL_LAUNCH, apply ? "always" : "never");
@@ -384,6 +460,8 @@ export function InstallPanel({
   const applyLaunchOptions = async (options?: {
     confirmedTarget?: string;
     oldFilename?: string | null;
+    nextFilename?: string;
+    applyNext?: boolean;
     recordedOriginal?: string | null;
   }) => {
     const confirmedTarget = options?.confirmedTarget;
@@ -395,6 +473,9 @@ export function InstallPanel({
       });
       return false;
     }
+    const targetFilename = options?.nextFilename ?? installedFilename;
+    const targetApplyNext =
+      options?.applyNext !== undefined ? options.applyNext : needsLaunchFor(targetFilename);
     const recordTarget =
       detail.install.installed || confirmedTarget
         ? (confirmedTarget ?? detail.install.path)
@@ -411,25 +492,35 @@ export function InstallPanel({
           : detail.install.installed
             ? detail.install.filename
             : null,
-      nextFilename: filename,
+      nextFilename: targetFilename,
       nextFlags: plannedFlags,
       nextExtraOverrides: extraOverrides,
       recordedOriginal: effectiveRecordedOriginal,
       recordTarget,
-      applyNext: true,
+      applyNext: targetApplyNext,
     });
     if (applied.ok) {
       launchRequest.current += 1;
       setLaunchNow(applied.value);
       setLaunchRead(true);
       setPersistedLaunch(applied.nextOwned);
-      toaster.toast({ title: t("Launch options updated"), body: applied.value });
+      toaster.toast({
+        title: targetApplyNext
+          ? t("Launch options updated")
+          : t("OptiScaler launch options removed"),
+        body: applied.value || detail.name,
+      });
       return true;
     }
     if (applied.reason === "unreadable") {
       toaster.toast({
         title: t("Could not read Steam launch options"),
         body: t("The current value is unknown, so it was left unchanged."),
+      });
+    } else if (applied.reason === "metadata_unreadable") {
+      toaster.toast({
+        title: t("Could not read saved launch option records"),
+        body: t("Steam was left unchanged so previous flags are not lost. Try again."),
       });
     } else if (applied.reason === "preserve_failed") {
       toaster.toast({
@@ -439,10 +530,14 @@ export function InstallPanel({
     } else if (applied.reason === "manual_merge") {
       toaster.toast({
         title: t("Merge launch options manually"),
-        body: t(
-          "Steam was left unchanged because its shell syntax cannot be merged safely. Required override: {opt}",
-          { opt: launchOptionFor(filename) },
-        ),
+        body: targetApplyNext
+          ? t(
+              "Steam was left unchanged because its shell syntax cannot be merged safely. Required override: {opt}",
+              { opt: fallbackLaunchCommandFor(targetFilename) },
+            )
+          : t(
+              "Steam was left unchanged because its shell syntax cannot be cleaned up safely. Remove the previous OptiScaler override/flags manually in Steam.",
+            ),
       });
     } else {
       toaster.toast({
@@ -774,21 +869,33 @@ export function InstallPanel({
 
       <PanelSection title={t("Steam Launch Options")}>
         <PanelSectionRow>
-          <Notice tone={needsNoOverride ? "info" : "warn"}>
-            {needsNoOverride ? (
+          <Notice tone={!launchDisplayRequired ? "info" : "warn"}>
+            {!launchDisplayRequired ? (
               t("An .asi build is loaded by an ASI loader and needs no override.")
             ) : launchManualMergeRequired ? (
-              <>
-                {t("Current Steam options use complex shell syntax. Add this override manually:")}
-                <div style={{ marginTop: "6px" }}>
-                  <Mono>{launchOptionFor(filename)}</Mono>
-                </div>
-              </>
+              installedNeedsLaunch ? (
+                <>
+                  {t("Current Steam options use complex shell syntax. Add this override manually:")}
+                  <div style={{ marginTop: "6px" }}>
+                    <Mono>{fallbackLaunchCommand}</Mono>
+                  </div>
+                </>
+              ) : (
+                t(
+                  "Current Steam options use complex shell syntax. Remove the previous OptiScaler override/flags manually in Steam.",
+                )
+              )
             ) : (
               <>
-                {t("Proton loads its own {filename} without this override:", { filename })}
+                {installedNeedsProxy
+                  ? t("Proton loads its own {filename} without this override:", {
+                      filename: installedFilename,
+                    })
+                  : installedNeedsLaunch
+                    ? t("Wiki launch options for {filename}:", { filename: installedFilename })
+                    : t("Previous OptiScaler launch options can be cleaned up:")}
                 <div style={{ marginTop: "6px" }}>
-                  <Mono>{launchCommand}</Mono>
+                  <Mono>{launchCommand || t("(empty)")}</Mono>
                 </div>
                 {launchNow === null && appid ? (
                   <div style={{ marginTop: "6px", opacity: 0.8 }}>
@@ -840,7 +947,7 @@ export function InstallPanel({
             </Focusable>
           </PanelSectionRow>
         ) : null}
-        {appid && detail.install.installed && !needsNoOverride ? (
+        {appid && detail.install.installed && launchDisplayRequired ? (
           <PanelSectionRow>
             <ButtonItem
               layout="below"

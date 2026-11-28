@@ -36,6 +36,7 @@ import {
   clearAppliedLaunchMetadata,
   getAppliedLaunchMetadata,
   isRemembering,
+  readAppliedLaunchMetadata,
   recall,
   recallLaunchAction,
   remember,
@@ -322,6 +323,11 @@ export function SetupChecklist({
         title: t("Could not read Steam launch options"),
         body: t("The current value is unknown, so it was left unchanged."),
       });
+    } else if (applied.reason === "metadata_unreadable") {
+      toaster.toast({
+        title: t("Could not read saved launch option records"),
+        body: t("Steam was left unchanged so previous flags are not lost. Try again."),
+      });
     } else if (applied.reason === "preserve_failed") {
       toaster.toast({
         title: t("Could not preserve launch options"),
@@ -330,10 +336,14 @@ export function SetupChecklist({
     } else if (applied.reason === "manual_merge") {
       toaster.toast({
         title: t("Merge launch options manually"),
-        body: t(
-          "Steam was left unchanged because its shell syntax cannot be merged safely. Required override: {opt}",
-          { opt: activeWanted },
-        ),
+        body: enabled
+          ? t(
+              "Steam was left unchanged because its shell syntax cannot be merged safely. Required override: {opt}",
+              { opt: activeWanted },
+            )
+          : t(
+              "Steam was left unchanged because its shell syntax cannot be cleaned up safely. Remove the previous OptiScaler override/flags manually in Steam.",
+            ),
       });
     } else {
       toaster.toast({
@@ -540,7 +550,15 @@ export function SetupChecklist({
       }
       const oldFilename = detail.install.filename ?? filename;
       const recordedOriginal = recordedValue(detail.install.launch_record);
-      const persistedLaunchBefore = await getAppliedLaunchMetadata(appid);
+      const persistedBeforeResult = await readAppliedLaunchMetadata(appid);
+      if (appid && !persistedBeforeResult.ok) {
+        throw new Error(
+          t("Could not read saved launch option records, so the install was left unchanged."),
+        );
+      }
+      const persistedLaunchBefore = persistedBeforeResult.ok
+        ? persistedBeforeResult.metadata
+        : { flags: [], extraOverrides: [] };
       await beforeManagedMutation();
       const launchAtInstall = appid ? await currentLaunchOptions(appid) : null;
       const folder = detail.path.split("/").filter(Boolean).pop() ?? detail.name;
@@ -612,6 +630,14 @@ export function SetupChecklist({
               title: "Set up again — update launch options manually",
               body: `Steam launch options could not be read. Check Steam and make sure ${nextLaunchWanted} is set.`,
             };
+          } else if (applied.reason === "metadata_unreadable") {
+            launchWarning = {
+              title: t("Set up again — could not read launch option records"),
+              body: t(
+                "Saved launch-option tracking could not be read, so Steam was left unchanged. Retry or check Steam for: {opt}",
+                { opt: nextLaunchWanted },
+              ),
+            };
           } else if (applied.reason === "preserve_failed") {
             launchWarning = {
               title: "Set up again — update launch options manually",
@@ -620,7 +646,11 @@ export function SetupChecklist({
           } else if (applied.reason === "manual_merge") {
             launchWarning = {
               title: "Set up again — merge launch options manually",
-              body: `Steam uses shell syntax that cannot be merged safely. Required override: ${nextLaunchWanted}`,
+              body: nextNeedsLaunch
+                ? `Steam uses shell syntax that cannot be merged safely. Required override: ${nextLaunchWanted}`
+                : t(
+                    "Steam was left unchanged because its shell syntax cannot be cleaned up safely. Remove the previous OptiScaler override/flags manually in Steam.",
+                  ),
             };
           } else {
             launchWarning = {
