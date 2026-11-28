@@ -336,6 +336,8 @@ LEGACY_LIVE_ASI_SHA256 = "ca4db054e42864a4bf754a18dc6288e7b9be888e24d119916ddeda
 UPGRADE_LIVE_ASI_SHA256 = (
     "a70d492e677cd366cfbb774f249102a0f1d2e100a0079be10ff2f3ed985dcc13",
     "58ed07a85bd6dc23bb48082015ccbf27c53b7339d39e406e36335d1215ac9ec5",
+    # Prior shipped 0.0.8/0.0.9 schema-7 ASI before CD-16 path-buffer expansion.
+    "6a0668ece9f4586264c353885f64cbf1043948540be01b02ae80a10aa2b85a60",
 )
 RUNTIME_DLL_SHA256 = LIVE_CORE_SHA256
 # Core from the former pinned 0.9.4 support archive (SHA-256 575cb4df…ef0ad).
