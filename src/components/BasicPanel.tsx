@@ -31,7 +31,9 @@ import {
   ffxFgChanges,
   ffxUpscalerChanges,
   frameGenEnabled,
+  isCommunityFsr4Build,
   isFfxBackend,
+  isPriorCommunityLiteBuild,
   isRdna2Apu,
   needsForcedInt8,
   runningBackend,
@@ -287,8 +289,7 @@ export function BasicPanel({
     values.FSR?.UpscalerIndex === "0";
   const int8PresetMatches =
     upscalerPreset?.id === "fsr4-int8" && fsr4Build === STEAM_DECK_FSR4_BUILD_ID;
-  const isCustomOrLegacyFsr4Build =
-    fsr4Build === STEAM_DECK_FSR4_BUILD_ID || fsr4Build === "4.1.1b";
+  const isCustomOrLegacyFsr4Build = isCommunityFsr4Build(fsr4Build);
   const int8Route =
     needsForcedInt8(gpu) &&
     !supportsOfficialInt8(ffx) &&
@@ -321,6 +322,7 @@ export function BasicPanel({
       (preset.id !== "fsr4-int8" ||
         isRdna2Apu(gpu) ||
         fsr4Build === STEAM_DECK_FSR4_BUILD_ID ||
+        isPriorCommunityLiteBuild(fsr4Build) ||
         upscalerPreset?.id === "fsr4-int8"),
   );
 
@@ -381,7 +383,7 @@ export function BasicPanel({
       : ffxVersionOptions(
           undefined,
           ffxUpsOption,
-          fsr4Build === STEAM_DECK_FSR4_BUILD_ID
+          fsr4Build === STEAM_DECK_FSR4_BUILD_ID || isPriorCommunityLiteBuild(fsr4Build)
             ? "4.1.2 Lite Exact (community)"
             : ffxVersionName(ffx),
         );
@@ -720,7 +722,9 @@ export function BasicPanel({
                 : code === "manual-int8"
                   ? fsr4Build === "4.1.1b"
                     ? t("FSR 4.1.1b (legacy)")
-                    : t("FSR 4 INT8 (manual)")
+                    : isPriorCommunityLiteBuild(fsr4Build)
+                      ? t("FSR 4.1.2 Lite (older)")
+                      : t("FSR 4 INT8 (manual)")
                   : curatedLabel("Upscalers.Dx12Upscaler", code) ?? code
             }
             onPick={(id) => {

@@ -65,7 +65,7 @@ async def verify():
  assert ini.get('FrameGen','Enabled')=='false'
  assert ini.get('FrameGen','FGInput')==ini.get('FrameGen','FGOutput')=='nofg'
  assert ini.get('FSR','Fsr4ForceEnableInt8')=='1'
- assert fsr4build.identify(target/constants.FFX_UPSCALER_DLL)['id']=='4.1.2-lite-exact-20261105'
+ assert fsr4build.identify(target/constants.FFX_UPSCALER_DLL)['id']=='4.1.2-lite-exact-20261122'
  assert ini.get('FSR','Fsr4Update')=='true'
  assert installer.pe_file_version(target/constants.FFX_UPSCALER_DLL)[:3]==(4,1,1)
  # A stock restore point must not prevent direct fallback to the older build.
@@ -73,7 +73,7 @@ async def verify():
  legacy=await service.set_fsr4_build(str(target),'4.1.1b');assert legacy['ok'],legacy
  assert fsr4build.identify(target/constants.FFX_UPSCALER_DLL)['id']=='4.1.1b'
  assert {key:IniFile(target/'OptiScaler.ini').get('FrameGen',key) for key in framegen}==framegen
- modern=await service.set_fsr4_build(str(target),'4.1.2-lite-exact-20261105');assert modern['ok'],modern
+ modern=await service.set_fsr4_build(str(target),'4.1.2-lite-exact-20261122');assert modern['ok'],modern
  reapplied=await service.apply_auto_settings(str(target),str(game),'Phantom Blade Zero')
  assert reapplied['ok'],reapplied
  assert IniFile(target/'OptiScaler.ini').get('FrameGen','FGInput')=='nofg'

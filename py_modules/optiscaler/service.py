@@ -532,7 +532,7 @@ class OptiScalerService:
         """Enable the pinned community upscaler and INT8 settings together."""
         try:
             build = fsr4build.find(build_id)
-            if build is None:
+            if build is None or not build.get("sources"):
                 raise ValueError("Unsupported Steam Deck FSR 4 build")
             async with self._target_lock(target_dir):
                 await self._run(installer.require_stopped_install, target_dir)

@@ -15,6 +15,7 @@ from .constants import (
     FSR4_BUNDLED_FILE_SHA256,
     FSR4_BUNDLED_FILE_BYTES,
     FSR4_INT8_MIN_SDK_VERSION,
+    FSR4_PRIOR_BUILDS,
 )
 
 #: What the release itself carries, described the same way the downloadable
@@ -36,8 +37,8 @@ _digests = {}
 
 
 def builds():
-    """Every build this plugin knows about, the release's own included."""
-    return [BUNDLED_BUILD, *FSR4_BUILDS]
+    """Every build this plugin knows about, including bundled and prior pinned builds."""
+    return [BUNDLED_BUILD, *FSR4_BUILDS, *FSR4_PRIOR_BUILDS]
 
 
 def find(build_id):
@@ -119,6 +120,8 @@ def fetch(build, cache_dir, logger=None):
         raise ValueError("unknown FSR 4 build")
     if build["id"] == FSR4_BUNDLED_BUILD_ID:
         raise ValueError("the bundled build comes from the release, not from the mirror")
+    if not build.get("sources"):
+        raise ValueError("FSR 4 build is recognised for compatibility only and cannot be installed")
 
     unpacked = cached_path(cache_dir, build)
     if _matches(unpacked, build):

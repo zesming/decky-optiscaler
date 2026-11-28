@@ -280,6 +280,7 @@ export const ZH_CN: Record<string, string> = {
     "当前为自定义 INT8 配置，可在“安装向导 → 手动安装”中检查或还原 DLL。",
   "Replaces the game's upscaler.": "替换游戏默认调用的超分辨率方案。",
   "FSR 4.1.1b (legacy)": "FSR 4.1.1b（兼容旧版）",
+  "FSR 4.1.2 Lite (older)": "FSR 4.1.2 Lite（旧版本）",
   "FSR 4 INT8 (manual)": "FSR 4 INT8（手动）",
   "Close the game first": "请先退出游戏",
   "Close the game first before switching to community FSR 4.1.2 Lite.":

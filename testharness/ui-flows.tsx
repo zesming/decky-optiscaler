@@ -252,7 +252,7 @@ async function testWikiSearch() {
 
 async function testFsr4Panel() {
   console.log("=== 3. Fsr4Panel: Restore bundled, legacy 4.1.1b, driver import, running-disabled ===");
-  let currentBuildId = "4.1.2-lite-exact-20261105";
+  let currentBuildId = "4.1.2-lite-exact-20261122";
   fixtures.verify_install = () => ({
     ok: true,
     complete: true,
@@ -644,7 +644,7 @@ async function testBasicPanelSymmetricFsr4Restore() {
       values={liteValues}
       running
       gpu={DECK_GPU}
-      fsr4Build="4.1.2-lite-exact-20261105"
+      fsr4Build="4.1.2-lite-exact-20261122"
       onRestoreOfficialFsr4={async () => { restoreOfficialCalls += 1; }}
       onApply={() => {}}
     />,
@@ -667,7 +667,7 @@ async function testBasicPanelSymmetricFsr4Restore() {
       values={liteValues}
       running={false}
       gpu={DECK_GPU}
-      fsr4Build="4.1.2-lite-exact-20261105"
+      fsr4Build="4.1.2-lite-exact-20261122"
       onRestoreOfficialFsr4={async () => { restoreOfficialCalls += 1; }}
       onApply={() => {}}
     />,
@@ -693,6 +693,30 @@ async function testBasicPanelSymmetricFsr4Restore() {
   await settle();
   check("ConfirmModal OK invokes onRestoreOfficialFsr4", restoreOfficialCalls === 1);
   await stopView.unmount();
+
+  // Prior 2026-11-05 Lite build also opens ConfirmModal before restoring official FSR 3.X/4
+  shownModals.length = 0;
+  const priorView = await mount(
+    <BasicPanel
+      values={liteValues}
+      running={false}
+      gpu={DECK_GPU}
+      fsr4Build="4.1.2-lite-exact-20261105"
+      onRestoreOfficialFsr4={async () => { restoreOfficialCalls += 1; }}
+      onApply={() => {}}
+    />,
+  );
+  const priorFsr4Opt = priorView.host.querySelector<HTMLElement>(
+    '[data-mock="DropdownItem"][data-label="Override upscaler with"] [data-opt-value="fsr4"]',
+  );
+  await act(async () => { priorFsr4Opt?.click(); });
+  await settle();
+  check("BasicPanel opens ConfirmModal when returning to official FSR 3.X/4 from prior 2026-11-05 Lite",
+    shownModals.length === 1);
+  await respondLatestModal("ok");
+  await settle();
+  check("ConfirmModal OK from prior 2026-11-05 Lite invokes onRestoreOfficialFsr4", restoreOfficialCalls === 2);
+  await priorView.unmount();
 
   // [CD-16]: Prior 0.0.9 ASI (supported=false, can_install=true, asi_current=false) shows update guidance
   const outdatedLiveView = await mount(

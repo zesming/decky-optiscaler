@@ -2176,17 +2176,21 @@ const tile = (host: Element, label: string) => {
   check("4.1.1b is not labeled as the new Lite preset", selected(legacyHost, "Override upscaler with"), "manual-int8");
   check("the older installed build is named", legacyHost.textContent?.includes("FSR 4.1.1b (legacy)"), true);
   await act(async () => legacyRoot.render(<BasicPanel values={legacyValues}
-    fsr4Build="4.1.2-lite-exact-20261105" onApply={() => {}} />));
+    fsr4Build="4.1.2-lite-exact-20261122" onApply={() => {}} />));
   check("new DLL without the complete preset stays manual", selected(legacyHost, "Override upscaler with"), "manual-int8");
   const liteValues = { ...legacyValues, FSR: { ...legacyValues.FSR, Fsr4Update: "true" } };
   await act(async () => legacyRoot.render(<BasicPanel values={liteValues}
     fsr4Build="4.1.2-lite-exact-20261105" onApply={() => {}} />));
+  check("prior 2026-11-05 Lite build stays distinct so user can upgrade to 2026-11-22", selected(legacyHost, "Override upscaler with"), "manual-int8");
+  check("prior 2026-11-05 Lite build is labeled clearly", legacyHost.textContent?.includes("FSR 4.1.2 Lite (older)"), true);
+  await act(async () => legacyRoot.render(<BasicPanel values={liteValues}
+    fsr4Build="4.1.2-lite-exact-20261122" onApply={() => {}} />));
   check("an installed Lite build remains visible while hardware is unknown", selected(legacyHost, "Override upscaler with"), "fsr4-int8");
   await act(async () => legacyRoot.unmount()); legacyHost.remove();
 
   console.log("--- the installed Lite build offers direct legacy recovery ---");
   const priorInfo = fixtures.get_fsr4_info; const priorVerify = fixtures.verify_install;
-  installedFsr4Build = "4.1.2-lite-exact-20261105";
+  installedFsr4Build = "4.1.2-lite-exact-20261122";
   fixtures.get_fsr4_info = () => ({ status: { build: { known: true,
     id: installedFsr4Build, label: installedFsr4Build } } });
   fixtures.verify_install = { ok: true, complete: true, problems: [],

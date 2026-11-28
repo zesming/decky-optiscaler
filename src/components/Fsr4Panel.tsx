@@ -8,7 +8,7 @@ import {
   setFsr4Build,
   verifyInstall,
 } from "../api";
-import { STEAM_DECK_FSR4_BUILD_ID } from "../config/basic";
+import { isPriorCommunityLiteBuild, STEAM_DECK_FSR4_BUILD_ID } from "../config/basic";
 import { useI18n } from "../i18n";
 import type { Fsr4Build, Fsr4Source, GpuInfo, VerifyResult } from "../types";
 import { shortenPath } from "../utils/format";
@@ -70,7 +70,8 @@ export function Fsr4Panel({
   const ffx = report?.ffx_upscaler;
   const problems = report?.problems ?? [];
   const dllActionsDisabled = Boolean(busy || readOnly || running);
-  const isLiteBuild = build?.id === STEAM_DECK_FSR4_BUILD_ID;
+  const isLiteBuild =
+    build?.id === STEAM_DECK_FSR4_BUILD_ID || isPriorCommunityLiteBuild(build?.id);
 
   return (
     <PanelSection title={t("Installed Files & FSR 4")}>

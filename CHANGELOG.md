@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Updated the pinned community **FSR 4.1.2 Lite — community** (`4.1.2l-exact`) build from `dll-2026-11-05` to `dll-2026-11-22` (`fsr4.1.2-igpu-cyboman-rdna2-2026-11-22.7z`). Existing `dll-2026-11-05` installs remain hash-recognized so they verify cleanly and can upgrade to `dll-2026-11-22`, restore the bundled official DLL, or uninstall without errors.
+
 ### Fixed
 
 - Synced upstream PR #10 (released upstream as `0.0.7.2-testing`): installing no longer fails in games that ship their own `licenses/` folder, such as *Trails in the Sky 1st Chapter*. OptiScaler's `Licenses/` documentation folder is no longer copied into game folders; it still ships inside the plugin, and games set up with an earlier version still have those files removed cleanly on uninstall or reinstall.

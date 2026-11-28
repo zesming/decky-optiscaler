@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'py_modules'))
-from optiscaler import installer, fsr4build
+from optiscaler import constants, installer, fsr4build
 from optiscaler.constants import FFX_UPSCALER_DLL, INI_NAME, MANIFEST_NAME
 from optiscaler.inifile import IniFile
 from optiscaler.service import OptiScalerService
@@ -292,6 +292,88 @@ class DeckFsr4Tests(unittest.TestCase):
         with patch.object(installer, 'atomic_copy', side_effect=fail_once):
             self.assertFalse(self.enable()['ok'])
         self.assertEqual(before, self.snapshot())
+
+    def test_prior_lite_20261105_recognized_verifies_upgrades_restores_and_uninstalls(self):
+        prior_real = fsr4build.find('4.1.2-lite-exact-20261105')
+        self.assertIsNotNone(prior_real)
+        self.assertEqual(
+            prior_real['file_sha256'],
+            'f991d06a8b800ed3e01b95696333c842c3de590aec7d2e6b2340c4e583d84ef4',
+        )
+        self.assertEqual(prior_real['file_bytes'], 39608832)
+
+        # Superseded prior build cannot be freshly installed via set_fsr4_build or fetch.
+        rejected = asyncio.run(self.service.set_fsr4_build(str(self.target), '4.1.2-lite-exact-20261105'))
+        self.assertFalse(rejected['ok'])
+        with self.assertRaisesRegex(ValueError, 'compatibility only'):
+            fsr4build.fetch(prior_real, self.root)
+
+        # Simulate an existing game already running the prior 2026-11-05 Lite DLL.
+        prior_dll = self.root / 'prior-20261105.dll'
+        prior_dll.write_bytes(b'prior 2026-11-05 community Lite DLL')
+        prior_build = dict(
+            prior_real,
+            file_sha256=hashlib.sha256(prior_dll.read_bytes()).hexdigest(),
+            file_bytes=prior_dll.stat().st_size,
+        )
+        current_dll = self.root / 'current-20261122.dll'
+        current_dll.write_bytes(b'current 2026-11-22 community Lite DLL')
+        current_build = dict(
+            constants.FSR4_BUILDS[0],
+            file_sha256=hashlib.sha256(current_dll.read_bytes()).hexdigest(),
+            file_bytes=current_dll.stat().st_size,
+        )
+
+        with patch.object(fsr4build, 'FSR4_PRIOR_BUILDS', (prior_build,)), \
+                patch.object(fsr4build, 'FSR4_BUILDS', [current_build]):
+            installer.install_fsr4_build(str(self.target), prior_dll, prior_build, None, True)
+            identified = fsr4build.identify(self.target / FFX_UPSCALER_DLL)
+            self.assertTrue(identified['known'])
+            self.assertEqual(identified['id'], '4.1.2-lite-exact-20261105')
+            self.assertTrue(installer.verify_install(self.target, self.payload)['complete'])
+
+            # Reinstall / runtime refresh preserves the recognized prior Lite build.
+            installer.install(self.target, self.payload)
+            self.assertEqual(
+                (self.target / FFX_UPSCALER_DLL).read_bytes(),
+                prior_dll.read_bytes(),
+            )
+            self.assertEqual(
+                installer.read_manifest(self.target)['fsr4_build']['id'],
+                '4.1.2-lite-exact-20261105',
+            )
+
+            # Seamless upgrade to 2026-11-22 preserves FrameGen settings.
+            with patch.object(fsr4build, 'fetch', return_value=current_dll):
+                upgraded = asyncio.run(
+                    self.service.set_fsr4_build(
+                        str(self.target),
+                        constants.FSR4_STEAM_DECK_BUILD_ID,
+                    )
+                )
+            self.assertTrue(upgraded['ok'], upgraded)
+            self.assertEqual(
+                fsr4build.identify(self.target / FFX_UPSCALER_DLL)['id'],
+                '4.1.2-lite-exact-20261122',
+            )
+            self.assertEqual(IniFile(self.target / INI_NAME).get('FrameGen', 'FGOutput'), 'fsr3')
+
+            # Restore back to stock official DLL from prior 2026-11-05 directly.
+            installer.install_fsr4_build(str(self.target), prior_dll, prior_build, None, True)
+            restored = asyncio.run(
+                self.service.restore_fsr4_build(str(self.target), apply_official_preset=True)
+            )
+            self.assertTrue(restored['ok'], restored)
+            self.assertEqual(fsr4build.identify(self.target / FFX_UPSCALER_DLL)['id'], 'bundled')
+            self.assertEqual(
+                IniFile(self.target / INI_NAME).get('FSR', 'Fsr4ForceEnableInt8'),
+                'auto',
+            )
+
+            # Uninstall cleanly from prior 2026-11-05 restores original game DLL.
+            installer.install_fsr4_build(str(self.target), prior_dll, prior_build, None, True)
+            installer.uninstall(self.target)
+            self.assertEqual((self.target / FFX_UPSCALER_DLL).read_bytes(), b'original game DLL')
 
 
 if __name__ == '__main__':

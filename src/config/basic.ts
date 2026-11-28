@@ -85,7 +85,22 @@ function upscalerPreset(
   };
 }
 
-export const STEAM_DECK_FSR4_BUILD_ID = "4.1.2-lite-exact-20261105";
+export const STEAM_DECK_FSR4_BUILD_ID = "4.1.2-lite-exact-20261122";
+export const PRIOR_COMMUNITY_FSR4_BUILD_IDS = ["4.1.2-lite-exact-20261105"] as const;
+
+export function isPriorCommunityLiteBuild(buildId?: string | null): boolean {
+  return Boolean(
+    buildId && (PRIOR_COMMUNITY_FSR4_BUILD_IDS as readonly string[]).includes(buildId),
+  );
+}
+
+export function isCommunityFsr4Build(buildId?: string | null): boolean {
+  return (
+    buildId === STEAM_DECK_FSR4_BUILD_ID ||
+    buildId === "4.1.1b" ||
+    isPriorCommunityLiteBuild(buildId)
+  );
+}
 
 export const UPSCALER_PRESETS: Preset[] = [
   {
