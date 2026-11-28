@@ -14,6 +14,7 @@ const listeners = new Set<Listener>();
 let languagePref: LanguagePref = readCachedPref();
 let backendLocale: string | null = null;
 let syncedFromBackend = false;
+let prefGeneration = 0;
 
 function isLanguagePref(value: unknown): value is LanguagePref {
   return value === "auto" || value === "en" || value === "zh-CN";
@@ -129,6 +130,8 @@ export function getLocale(): Locale {
 
 export async function setLanguagePref(pref: LanguagePref, persist = true): Promise<void> {
   const next: LanguagePref = isLanguagePref(pref) ? pref : "auto";
+  prefGeneration += 1;
+  syncedFromBackend = true;
   const changed = next !== languagePref;
   languagePref = next;
   writeCachedPref(next);
@@ -153,8 +156,10 @@ export function setBackendLocale(locale: string | null | undefined): void {
 export async function syncLanguagePrefFromBackend(force = false): Promise<LanguagePref> {
   if (syncedFromBackend && !force) return languagePref;
   syncedFromBackend = true;
+  const gen = ++prefGeneration;
   try {
     const { value } = await getPref(PREF_LANGUAGE, "auto");
+    if (prefGeneration !== gen) return languagePref;
     if (isLanguagePref(value) && value !== languagePref) {
       languagePref = value;
       writeCachedPref(value);
@@ -175,6 +180,7 @@ export function subscribeLocale(listener: Listener): () => void {
 
 /** Reset module state for deterministic unit/UI harness runs. */
 export function resetI18nForTests(pref: LanguagePref = "auto", osLocale: string | null = null): void {
+  prefGeneration += 1;
   languagePref = pref;
   backendLocale = osLocale;
   syncedFromBackend = false;

@@ -127,6 +127,14 @@ function findOption(section: string, key: string): OptionMeta {
     const halfOpenFloatOpt = GENERATED_OPTIONS.find(
       (o) => o.type === "float" && o.min !== undefined && o.max === undefined,
     )!;
+    const unboundedFloatOpt: OptionMeta = {
+      section: "Test",
+      key: "UnboundedFloat",
+      label: "Unbounded Float",
+      type: "float",
+      default: "auto",
+      description: "Test unbounded float input",
+    };
     const keycodeOpt = GENERATED_OPTIONS.find((o) => o.type === "keycode")!;
 
     const host = document.createElement("div");
@@ -139,6 +147,7 @@ function findOption(section: string, key: string): OptionMeta {
       [sliderOpt.section]: { [sliderOpt.key]: String(sliderOpt.min!) },
       [halfOpenIntOpt.section]: { [halfOpenIntOpt.key]: String(halfOpenIntOpt.min! + 1) },
       [halfOpenFloatOpt.section]: { [halfOpenFloatOpt.key]: "1.5" },
+      [unboundedFloatOpt.section]: { [unboundedFloatOpt.key]: "auto" },
       [keycodeOpt.section]: { [keycodeOpt.key]: "0x41" },
     };
 
@@ -146,7 +155,7 @@ function findOption(section: string, key: string): OptionMeta {
       await act(async () => {
         root.render(
           <>
-            {[boolOpt, enumOpt, sliderOpt, halfOpenIntOpt, halfOpenFloatOpt, keycodeOpt].map((opt) => (
+            {[boolOpt, enumOpt, sliderOpt, halfOpenIntOpt, halfOpenFloatOpt, unboundedFloatOpt, keycodeOpt].map((opt) => (
               <OptionControl
                 key={`${opt.section}.${opt.key}`}
                 option={opt}
@@ -222,6 +231,11 @@ function findOption(section: string, key: string): OptionMeta {
     check("half-open int commits valid whole number on blur",
       recorded.some((r) => r.id === `${halfOpenIntOpt.section}.${halfOpenIntOpt.key}` && r.value === validInt));
 
+    const validHexInt = `0x${Math.max(0x2d, halfOpenIntOpt.min! + 16).toString(16).toUpperCase()}`;
+    await editAndBlur(intInput, validHexInt);
+    check("half-open int still accepts 0x hex notation matching Python int(v, 0)",
+      recorded.some((r) => r.id === `${halfOpenIntOpt.section}.${halfOpenIntOpt.key}` && r.value === validHexInt));
+
     // Half-open float validation
     const floatBox = host.querySelector<HTMLElement>(
       `[data-mock="TextField"][data-label^="${halfOpenFloatOpt.label}"]`,
@@ -237,6 +251,29 @@ function findOption(section: string, key: string): OptionMeta {
     check("half-open float commits valid number on blur",
       recorded.some((r) => r.id === `${halfOpenFloatOpt.section}.${halfOpenFloatOpt.key}` && r.value === "3.25"));
 
+    // Unbounded float strict Python float() decimal syntax validation
+    const unboundedFloatBox = host.querySelector<HTMLElement>(
+      `[data-mock="TextField"][data-label^="${unboundedFloatOpt.label}"]`,
+    );
+    const unboundedFloatInput = unboundedFloatBox?.querySelector<HTMLInputElement>("input[data-text-input]");
+    check("unbounded float OptionControl renders TextField input", Boolean(unboundedFloatInput));
+
+    for (const invalidFloat of ["0x10", "0b10", "0o10", "NaN", "Infinity", "1e309"]) {
+      const countBefore = recorded.length;
+      const toastsCountBefore = toasts.length;
+      await editAndBlur(unboundedFloatInput, invalidFloat);
+      check(`float rejects non-decimal/non-finite "${invalidFloat}" without calling onChange`,
+        recorded.length === countBefore &&
+          toasts.length > toastsCountBefore &&
+          (unboundedFloatBox?.textContent?.includes("valid number") ?? false));
+    }
+
+    for (const validFloat of ["1.5", "-0.5", ".25", "1e-3"]) {
+      await editAndBlur(unboundedFloatInput, validFloat);
+      check(`float accepts valid decimal "${validFloat}"`,
+        recorded.some((r) => r.id === `${unboundedFloatOpt.section}.${unboundedFloatOpt.key}` && r.value === validFloat));
+    }
+
     // Keycode description uses keyName() and rejects non-integer input
     const keyBox = host.querySelector<HTMLElement>(
       `[data-mock="TextField"][data-label^="${keycodeOpt.label}"]`,
@@ -251,9 +288,9 @@ function findOption(section: string, key: string): OptionMeta {
     await editAndBlur(keyInput, "45.5");
     check("keycode OptionControl rejects fractional key code on blur",
       recorded.length === beforeKeyCount);
-    await editAndBlur(keyInput, "0x2d");
+    await editAndBlur(keyInput, "0x2D");
     check("keycode OptionControl commits valid hex key code on blur",
-      recorded.some((r) => r.id === `${keycodeOpt.section}.${keycodeOpt.key}` && r.value === "0x2d"));
+      recorded.some((r) => r.id === `${keycodeOpt.section}.${keycodeOpt.key}` && r.value === "0x2D"));
 
     await act(async () => {
       root.unmount();

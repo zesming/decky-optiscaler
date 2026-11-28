@@ -14,6 +14,8 @@ import {
   resetI18nForTests,
   setBackendLocale,
   setLanguagePref,
+  subscribeLocale,
+  syncLanguagePrefFromBackend,
   tLocale,
 } from "../src/i18n";
 import { ZH_CN } from "../src/locales/zh-CN";
@@ -484,9 +486,122 @@ async function testZhCnRenderingAndSwitcher() {
   check("explicit en pref ignores backend zh_CN locale", getLocale() === "en");
 }
 
+async function testSyncLanguagePrefRace() {
+  console.log("=== 3. syncLanguagePrefFromBackend stale response race ===");
+  setupFixtures();
+  resetI18nForTests("auto", null);
+  prefsStore.set(PREF_LANGUAGE, "en");
+
+  let resolveGetPref!: (result: { key: string; value: unknown }) => void;
+  const deferredGetPref = new Promise<{ key: string; value: unknown }>((resolve) => {
+    resolveGetPref = resolve;
+  });
+  fixtures.get_pref = (key: string, fallback?: unknown) => {
+    if (key === PREF_LANGUAGE) return deferredGetPref;
+    return { key, value: prefsStore.has(key) ? prefsStore.get(key) : fallback ?? null };
+  };
+
+  // Start initial backend sync before user switches language
+  const syncPromise = syncLanguagePrefFromBackend(true);
+
+  // User changes language to zh-CN while getPref is still in flight
+  await setLanguagePref("zh-CN");
+  check("setLanguagePref updates state immediately while backend sync is pending",
+    getLanguagePref() === "zh-CN" &&
+    getLocale() === "zh-CN" &&
+    window.localStorage.getItem("decky-optiscaler:language") === "zh-CN");
+
+  let staleNotified = false;
+  const unsubscribe = subscribeLocale(() => {
+    staleNotified = true;
+  });
+
+  // Stale getPref response ("en") arrives after user's explicit zh-CN change
+  resolveGetPref({ key: PREF_LANGUAGE, value: "en" });
+  const syncedResult = await syncPromise;
+  unsubscribe();
+
+  check("stale syncLanguagePrefFromBackend response does not overwrite user's newer languagePref",
+    syncedResult === "zh-CN" &&
+    getLanguagePref() === "zh-CN" &&
+    getLocale() === "zh-CN" &&
+    window.localStorage.getItem("decky-optiscaler:language") === "zh-CN" &&
+    !staleNotified);
+
+  // Overlapping syncLanguagePrefFromBackend(true) calls resolving out of order:
+  // newer sync ("zh-CN") resolves first, older slower sync ("en") resolves later and must be ignored.
+  resetI18nForTests("auto", null);
+  const deferredResolvers: Array<(result: { key: string; value: unknown }) => void> = [];
+  fixtures.get_pref = (key: string, fallback?: unknown) => {
+    if (key === PREF_LANGUAGE) {
+      return new Promise<{ key: string; value: unknown }>((resolve) => {
+        deferredResolvers.push(resolve);
+      });
+    }
+    return { key, value: prefsStore.has(key) ? prefsStore.get(key) : fallback ?? null };
+  };
+
+  const olderSync = syncLanguagePrefFromBackend(true);
+  const newerSync = syncLanguagePrefFromBackend(true);
+  check("overlapping force syncs dispatch two concurrent get_pref requests",
+    deferredResolvers.length === 2);
+
+  // Newer sync resolves first with "zh-CN"
+  deferredResolvers[1]({ key: PREF_LANGUAGE, value: "zh-CN" });
+  const newerResult = await newerSync;
+  check("newer concurrent sync updates languagePref to zh-CN",
+    newerResult === "zh-CN" &&
+    getLanguagePref() === "zh-CN" &&
+    window.localStorage.getItem("decky-optiscaler:language") === "zh-CN");
+
+  let olderNotified = false;
+  const unsubOlder = subscribeLocale(() => {
+    olderNotified = true;
+  });
+
+  // Older slower sync resolves afterward with stale "en"
+  deferredResolvers[0]({ key: PREF_LANGUAGE, value: "en" });
+  const olderResult = await olderSync;
+  unsubOlder();
+
+  check("older overlapping syncLanguagePrefFromBackend(true) does not overwrite newer sync result",
+    olderResult === "zh-CN" &&
+    getLanguagePref() === "zh-CN" &&
+    getLocale() === "zh-CN" &&
+    window.localStorage.getItem("decky-optiscaler:language") === "zh-CN" &&
+    !olderNotified);
+
+  // setLanguagePref() before initial syncLanguagePrefFromBackend():
+  // even if setPref fails/has not flushed yet and backend still holds "en", initial sync must not clobber user choice.
+  resetI18nForTests("auto", null);
+  let getPrefCallsAfterSet = 0;
+  fixtures.set_pref = () => {
+    throw new Error("simulated backend save failure");
+  };
+  fixtures.get_pref = (key: string, fallback?: unknown) => {
+    if (key === PREF_LANGUAGE) {
+      getPrefCallsAfterSet += 1;
+      return { key, value: "en" };
+    }
+    return { key, value: prefsStore.has(key) ? prefsStore.get(key) : fallback ?? null };
+  };
+
+  await setLanguagePref("zh-CN");
+  const initialSyncAfterSet = await syncLanguagePrefFromBackend();
+  check("initial syncLanguagePrefFromBackend() after setLanguagePref() does not overwrite explicit choice",
+    initialSyncAfterSet === "zh-CN" &&
+    getLanguagePref() === "zh-CN" &&
+    getLocale() === "zh-CN" &&
+    window.localStorage.getItem("decky-optiscaler:language") === "zh-CN" &&
+    getPrefCallsAfterSet === 0);
+
+  setupFixtures();
+}
+
 async function main() {
   testLocaleDetection();
   await testZhCnRenderingAndSwitcher();
+  await testSyncLanguagePrefRace();
 
   for (const entry of [...roots]) {
     await act(async () => {

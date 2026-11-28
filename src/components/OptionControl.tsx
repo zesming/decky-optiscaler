@@ -54,6 +54,15 @@ function parseIntegerInput(trimmed: string): number | null {
   return Number.isInteger(parsed) ? parsed : null;
 }
 
+const DECIMAL_FLOAT_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+/** Parse a decimal float matching Python's float() syntax (rejecting 0x/0b/0o/NaN/Infinity). */
+function parseFloatInput(trimmed: string): number | null {
+  if (!DECIMAL_FLOAT_RE.test(trimmed)) return null;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 function validateTextValue(option: OptionMeta, trimmed: string): string | null {
   if (!trimmed || trimmed.toLowerCase() === AUTO) return null;
   if (option.type === "keycode") {
@@ -77,8 +86,8 @@ function validateTextValue(option: OptionMeta, trimmed: string): string | null {
     return null;
   }
   if (option.type === "float") {
-    const parsed = Number(trimmed);
-    if (!Number.isFinite(parsed)) {
+    const parsed = parseFloatInput(trimmed);
+    if (parsed === null) {
       return translate("Enter a valid number or auto.");
     }
     if (option.min !== undefined && parsed < option.min) {

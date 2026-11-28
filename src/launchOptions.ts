@@ -478,9 +478,10 @@ export function stripLaunchOptions(
   originalOptions: string | null = null,
 ): string {
   let result = current;
+  const trimmedFilename = filename.trim();
   const stems = [
-    ...(filename.toLowerCase().endsWith(".asi") ? [] : [filename]),
-    ...additionalOverrides,
+    ...(trimmedFilename && !trimmedFilename.toLowerCase().endsWith(".asi") ? [trimmedFilename] : []),
+    ...additionalOverrides.map((item) => item.trim()).filter(Boolean),
   ];
   for (const stem of stems) {
     const originalPrefix = originalOptions === null ? null : environmentPrefix(originalOptions);
@@ -513,7 +514,14 @@ export function stripLaunchOptions(
       })
       .map(({ start, end }) => ({ start, end }));
     for (const range of ranges.reverse()) {
-      result = result.slice(0, range.start) + result.slice(range.end);
+      let cutStart = range.start;
+      let cutEnd = range.end;
+      if (cutStart > 0 && /\s/.test(result[cutStart - 1])) {
+        while (cutStart > 0 && /\s/.test(result[cutStart - 1])) cutStart -= 1;
+      } else if (cutEnd < result.length && /\s/.test(result[cutEnd])) {
+        while (cutEnd < result.length && /\s/.test(result[cutEnd])) cutEnd += 1;
+      }
+      result = result.slice(0, cutStart) + result.slice(cutEnd);
     }
   }
   return result.trim() === "%command%" ? "" : result;

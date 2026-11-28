@@ -16,9 +16,11 @@ import { LibraryBrowser } from "../src/components/LibraryBrowser";
 import { MonitorTab } from "../src/components/MonitorTab";
 import { OptipatcherPanel } from "../src/components/OptipatcherPanel";
 import { SettingsTab } from "../src/components/SettingsTab";
+import { SetupChecklist } from "../src/components/SetupChecklist";
 import { WikiSearch } from "../src/components/WikiSearch";
 import { useRunningGame } from "../src/hooks/useRunningGame";
-import type { Game, GpuInfo, PayloadStatus, RunningGame } from "../src/types";
+import { setAppliedLaunchMetadata } from "../src/prefs";
+import type { AutoPlan, Game, GameDetail, GpuInfo, PayloadStatus, RunningGame } from "../src/types";
 import { installVirtualClock } from "./virtual-clock";
 
 const clock = installVirtualClock();
@@ -804,6 +806,258 @@ async function testUseRunningGameLifecycle() {
   (globalThis as any).appStore = prevAppStore;
 }
 
+async function testSetupChecklistReapplyLaunchFlags() {
+  console.log("=== 10. SetupChecklist reapply(): stale launch flag reconciliation ===");
+  const prevSteam = (globalThis as any).SteamClient;
+  const prefs = new Map<string, unknown>([["remember_choices", true]]);
+  const steamLaunch = new Map<number, string>();
+
+  (globalThis as any).SteamClient = {
+    Apps: {
+      GetAppLaunchOptions: async (id: number) => steamLaunch.get(id) ?? "",
+      SetAppLaunchOptions: (id: number, value: string) => {
+        steamLaunch.set(id, value);
+      },
+    },
+  };
+
+  fixtures.get_pref = (key: string, fallback?: unknown) => ({
+    key,
+    value: prefs.has(key) ? prefs.get(key) : fallback ?? null,
+  });
+  fixtures.set_pref = (key: string, value: unknown) => {
+    if (value === null || value === undefined) prefs.delete(key);
+    else prefs.set(key, value);
+    return { ok: true };
+  };
+  fixtures.get_monitor = () => ({
+    path: "/games/reapply/bin",
+    log_path: "/games/reapply/bin/OptiScaler.log",
+    log_present: false,
+    log_size: 0,
+    log_modified: null,
+    logging_enabled: "false",
+    state: {},
+    counts: {},
+    frame_generation: [],
+    problems: [],
+    recent: [],
+    hints: [],
+    configured: {},
+  });
+  fixtures.create_restore_point = () => ({ ok: true });
+  fixtures.get_launch_options = (appid: string) => ({
+    found: true,
+    value: steamLaunch.get(Number(appid)) ?? "",
+    source: "harness",
+  });
+
+  const makeDetail = (recordedOriginal: string): GameDetail => ({
+    path: "/games/reapply",
+    name: "Reapply Game",
+    target: "/games/reapply/bin",
+    target_is_saved: true,
+    candidates: [],
+    ini_info: { present: true, legacy: false, keys: 1 },
+    wiki_entry: "Reapply Game",
+    fsr4_sources: [],
+    gpu: DECK_GPU,
+    launch_option: 'WINEDLLOVERRIDES="dxgi=n,b" %command%',
+    writable: true,
+    reframework: {
+      required: false,
+      installed: false,
+      dll: "dinput8.dll",
+      path: "/games/reapply/bin/dinput8.dll",
+      revision: null,
+      plugin: null,
+      plugin_installed: false,
+      plugin_url: null,
+      plugin_name: null,
+      complete: true,
+    },
+    install: {
+      path: "/games/reapply/bin",
+      installed: true,
+      filename: "dxgi.dll",
+      managed: true,
+      version: "0.9.5",
+      runtime_current: true,
+      installed_at: 1,
+      ini_present: true,
+      ini_path: "/games/reapply/bin/OptiScaler.ini",
+      log_present: false,
+      log_path: "",
+      candidates: ["dxgi.dll"],
+      extra_proxies: [],
+      backup_dir: "/games/reapply/bin/backup",
+      backed_up: [],
+      launch_record: { recorded: true, value: recordedOriginal },
+      fsr4: { files: {}, ready: true, required: [] },
+      reframework: { installed: false, revision: null, managed: false },
+    },
+  });
+
+  const makePlan = (launchFlags: string[], refOverride?: string): AutoPlan => ({
+    available: true,
+    game: "Reapply Game",
+    source: "wiki entry",
+    wiki_url: "https://example.invalid/wiki/Reapply",
+    filename: "dxgi.dll",
+    filename_source: "wiki",
+    launch_flags: launchFlags,
+    launch_options: `WINEDLLOVERRIDES="dxgi=n,b" %command%${launchFlags.length ? ` ${launchFlags.join(" ")}` : ""}`,
+    reframework: refOverride
+      ? {
+          required: true,
+          variant: "nightly",
+          source: "wiki",
+          detail: "wiki",
+          dll: refOverride,
+          override: refOverride,
+          asset: null,
+          url: null,
+          page: "https://example.invalid/ref",
+          plugin: null,
+          plugin_name: null,
+          plugin_url: null,
+          automatic: true,
+          reason: null,
+        }
+      : null,
+    optipatcher: false,
+    settings: [],
+    framegen: null,
+    hotkey: null,
+    unresolved: [],
+    warnings: [],
+  });
+
+  try {
+    // Case A: in-session wiki update (filenameChanged === false, -dx11 -> -dx12, user has -myflag)
+    prefs.clear();
+    prefs.set("remember_choices", true);
+    const appidA = 510001;
+    steamLaunch.set(appidA, 'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx11 -myflag');
+    fixtures.auto_install = () => ({ ok: true, plan: makePlan(["-dx12"]) });
+
+    const viewA = await mount(
+      <SetupChecklist
+        detail={makeDetail("")}
+        appid={String(appidA)}
+        plan={makePlan(["-dx11"])}
+        recommendation={null}
+        loadingWiki={false}
+        auto
+        live={null}
+        running={false}
+        onSetAuto={() => {}}
+        onManual={() => {}}
+        onLogs={() => {}}
+        onChanged={() => {}}
+        onReloadPlan={() => {}}
+        onResetConfig={() => {}}
+      />,
+    );
+    const reapplyBtnA = findAll(viewA.host, '[data-mock="DialogButton"]')
+      .find((node) => node.textContent?.trim() === "Set up again");
+    check("SetupChecklist exposes Set up again button", Boolean(reapplyBtnA));
+    await act(async () => { reapplyBtnA?.click(); });
+    await settle();
+    const afterA = steamLaunch.get(appidA) ?? "";
+    check(
+      "reapply() replaces stale -dx11 with -dx12 while preserving user -myflag (filename unchanged)",
+      afterA === 'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx12 -myflag',
+      `got: ${JSON.stringify(afterA)}`,
+    );
+    await viewA.unmount();
+
+    // Case B: wiki refreshed BEFORE clicking Re-apply (planned already has -dx12, persisted pref has -dx11 + dinput8.dll)
+    prefs.clear();
+    prefs.set("remember_choices", true);
+    const appidB = 510002;
+    await setAppliedLaunchMetadata(String(appidB), ["-dx11"], ["dinput8.dll"]);
+    steamLaunch.set(appidB, 'WINEDLLOVERRIDES="dxgi=n,b;dinput8=n,b" %command% -dx11 -myflag');
+    fixtures.auto_install = () => ({ ok: true, plan: makePlan(["-dx12"]) });
+
+    const viewB = await mount(
+      <SetupChecklist
+        detail={makeDetail("")}
+        appid={String(appidB)}
+        plan={makePlan(["-dx12"])}
+        recommendation={null}
+        loadingWiki={false}
+        auto
+        live={null}
+        running={false}
+        onSetAuto={() => {}}
+        onManual={() => {}}
+        onLogs={() => {}}
+        onChanged={() => {}}
+        onReloadPlan={() => {}}
+        onResetConfig={() => {}}
+      />,
+    );
+    const reapplyBtnB = findAll(viewB.host, '[data-mock="DialogButton"]')
+      .find((node) => node.textContent?.trim() === "Set up again");
+    await act(async () => { reapplyBtnB?.click(); });
+    await settle();
+    const afterB = steamLaunch.get(appidB) ?? "";
+    check(
+      "reapply() strips stale persisted -dx11 and extra override even after wiki already updated planned",
+      afterB === 'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx12 -myflag',
+      `got: ${JSON.stringify(afterB)}`,
+    );
+    const updatedMeta = prefs.get(`applied_launch:${appidB}`) as { flags?: string[]; extraOverrides?: string[] } | undefined;
+    check(
+      "reapply() updates persisted applied launch metadata to the new plan flags",
+      JSON.stringify(updatedMeta) === JSON.stringify({ flags: ["-dx12"], extraOverrides: [] }),
+      `got: ${JSON.stringify(updatedMeta)}`,
+    );
+    await viewB.unmount();
+
+    // Case C: user originally had -dx11 in recordedOriginal -> -dx11 must be preserved
+    prefs.clear();
+    prefs.set("remember_choices", true);
+    const appidC = 510003;
+    await setAppliedLaunchMetadata(String(appidC), ["-dx11"], []);
+    steamLaunch.set(appidC, 'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx11 -myflag');
+    fixtures.auto_install = () => ({ ok: true, plan: makePlan(["-dx12"]) });
+
+    const viewC = await mount(
+      <SetupChecklist
+        detail={makeDetail("%command% -dx11")}
+        appid={String(appidC)}
+        plan={makePlan(["-dx12"])}
+        recommendation={null}
+        loadingWiki={false}
+        auto
+        live={null}
+        running={false}
+        onSetAuto={() => {}}
+        onManual={() => {}}
+        onLogs={() => {}}
+        onChanged={() => {}}
+        onReloadPlan={() => {}}
+        onResetConfig={() => {}}
+      />,
+    );
+    const reapplyBtnC = findAll(viewC.host, '[data-mock="DialogButton"]')
+      .find((node) => node.textContent?.trim() === "Set up again");
+    await act(async () => { reapplyBtnC?.click(); });
+    await settle();
+    const afterC = steamLaunch.get(appidC) ?? "";
+    check(
+      "reapply() preserves -dx11 when user originally had -dx11 in recordedOriginal",
+      afterC.includes("-dx12") && afterC.includes("-dx11") && afterC.includes("-myflag"),
+      `got: ${JSON.stringify(afterC)}`,
+    );
+    await viewC.unmount();
+  } finally {
+    (globalThis as any).SteamClient = prevSteam;
+  }
+}
+
 (async () => {
   try {
     await testLibraryBrowser();
@@ -815,6 +1069,7 @@ async function testUseRunningGameLifecycle() {
     await testGamesList();
     await testBasicPanelSymmetricFsr4Restore();
     await testUseRunningGameLifecycle();
+    await testSetupChecklistReapplyLaunchFlags();
   } catch (exc) {
     failures.push(`uncaught error: ${exc instanceof Error ? exc.stack ?? exc.message : String(exc)}`);
   } finally {

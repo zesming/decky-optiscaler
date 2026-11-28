@@ -99,3 +99,79 @@ export async function setRemembering(enabled: boolean): Promise<void> {
     for (const question of REMEMBERED_QUESTIONS) await forget(question.key);
   }
 }
+
+export interface AppliedLaunchMetadata {
+  flags: string[];
+  extraOverrides: string[];
+}
+
+const PREF_APPLIED_LAUNCH_PREFIX = "applied_launch:";
+
+function appliedLaunchKey(appid: string): string {
+  return `${PREF_APPLIED_LAUNCH_PREFIX}${appid}`;
+}
+
+function normalizeStringList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    const trimmed = item.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+/**
+ * Read the plugin-applied Steam launch flags and extra DLL overrides persisted
+ * for a Steam appid so wiki re-apply can strip stale entries even after a wiki
+ * refresh has already replaced the in-memory plan.
+ */
+export async function getAppliedLaunchMetadata(appid: string | null): Promise<AppliedLaunchMetadata> {
+  if (!appid) return { flags: [], extraOverrides: [] };
+  try {
+    const { value } = await getPref(appliedLaunchKey(appid), null);
+    if (!value || typeof value !== "object") return { flags: [], extraOverrides: [] };
+    const record = value as { flags?: unknown; extraOverrides?: unknown };
+    return {
+      flags: normalizeStringList(record.flags),
+      extraOverrides: normalizeStringList(record.extraOverrides),
+    };
+  } catch {
+    return { flags: [], extraOverrides: [] };
+  }
+}
+
+export async function setAppliedLaunchMetadata(
+  appid: string | null,
+  flags: string[],
+  extraOverrides: string[],
+): Promise<void> {
+  if (!appid) return;
+  const cleanFlags = normalizeStringList(flags);
+  const cleanOverrides = normalizeStringList(extraOverrides);
+  try {
+    if (cleanFlags.length === 0 && cleanOverrides.length === 0) {
+      await setPref(appliedLaunchKey(appid), null);
+    } else {
+      await setPref(appliedLaunchKey(appid), {
+        flags: cleanFlags,
+        extraOverrides: cleanOverrides,
+      });
+    }
+  } catch {
+    /* best-effort tracking; never fail launch-option mutations */
+  }
+}
+
+export async function clearAppliedLaunchMetadata(appid: string | null): Promise<void> {
+  if (!appid) return;
+  try {
+    await setPref(appliedLaunchKey(appid), null);
+  } catch {
+    /* best-effort cleanup */
+  }
+}

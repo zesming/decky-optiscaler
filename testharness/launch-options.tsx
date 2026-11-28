@@ -153,3 +153,49 @@ check("removing a planned flag preserves the user's original argument-only flag"
   stripLaunchOptions(originalDx12, "dxgi.dll", ["-dx12"], [], "-dx12").includes("-dx12"));
 check("ambiguous command text without a placeholder is left for manual setup",
   mergeWineOverrides("gamescope -W 1280", ["dxgi"]) === null);
+
+check("stripping a middle wiki flag collapses its adjacent separator without double spaces",
+  stripLaunchOptions(
+    'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx11 -myflag',
+    "",
+    ["-dx11"],
+    [],
+    "",
+  ) === 'WINEDLLOVERRIDES="dxgi=n,b" %command% -myflag');
+
+check("stripping a trailing wiki flag leaves no stray trailing space",
+  stripLaunchOptions(
+    'WINEDLLOVERRIDES="dxgi=n,b" %command% -myflag -dx11',
+    "",
+    ["-dx11"],
+    [],
+    "",
+  ) === 'WINEDLLOVERRIDES="dxgi=n,b" %command% -myflag' &&
+    stripLaunchOptions(
+      'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx11',
+      "",
+      ["-dx11"],
+      [],
+      "",
+    ) === 'WINEDLLOVERRIDES="dxgi=n,b" %command%');
+
+check("stripping a leading argument-only flag leaves no leading space",
+  stripLaunchOptions("-dx11 -myflag", "", ["-dx11"], [], "") === "-myflag");
+
+check("stripping a wiki flag preserves it when present in recordedOriginal",
+  stripLaunchOptions(
+    'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx11 -myflag',
+    "",
+    ["-dx11"],
+    [],
+    "%command% -dx11",
+  ) === 'WINEDLLOVERRIDES="dxgi=n,b" %command% -dx11 -myflag');
+
+check("stripping extra override and flag with empty primary filename preserves primary proxy",
+  stripLaunchOptions(
+    'WINEDLLOVERRIDES="dxgi=n,b;dinput8=n,b" %command% -dx11 -myflag',
+    "",
+    ["-dx11"],
+    ["dinput8.dll"],
+    "",
+  ) === 'WINEDLLOVERRIDES="dxgi=n,b" %command% -myflag');
