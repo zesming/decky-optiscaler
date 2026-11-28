@@ -1,4 +1,4 @@
-import { PanelSection, PanelSectionRow, Tabs } from "@decky/ui";
+import { ButtonItem, PanelSection, PanelSectionRow, Tabs } from "@decky/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getStatus, preparePayload } from "../api";
 import { resolveGame } from "../shortcuts";
@@ -14,7 +14,6 @@ import { Notice } from "./Common";
 import { GameDetail } from "./GameDetail";
 import { GamesList } from "./GamesList";
 import { LibraryBrowser } from "./LibraryBrowser";
-import { NowPlaying } from "./NowPlaying";
 import { SettingsTab } from "./SettingsTab";
 
 interface Selection {
@@ -28,14 +27,12 @@ export function ManagerPage() {
   const [status, setStatus] = useState<PayloadStatus | null>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [preparing, setPreparing] = useState(false);
+  const [payloadError, setPayloadError] = useState<string | null>(null);
   const [resolving, setResolving] = useState(false);
   const [resolveError, setResolveError] = useState<string | null>(null);
   const runningGame = useRunningGame();
   const resolveSequence = useRef(0);
-  // Land on the running game when there is one; otherwise the games list is
-  // what the page is for. The current app is read synchronously on mount, so
-  // this is the real answer rather than a guess that corrects itself.
-  const [tab, setTab] = useState(() => (runningGame ? "now" : "games"));
+  const [tab, setTab] = useState("games");
 
   /**
    * Open at whichever game was asked for.
@@ -84,6 +81,21 @@ export function ManagerPage() {
     })();
   }, []);
 
+  const openGame = useCallback((game: Game) => {
+    setResolveError(null);
+    setSelection({ path: game.path, name: game.name, appid: game.appid ?? null });
+  }, []);
+
+  const handleBack = useCallback(() => {
+    setResolveError(null);
+    setSelection(null);
+  }, []);
+
+  const handleShowTab = useCallback((nextTab: string) => {
+    setResolveError(null);
+    setTab(nextTab);
+  }, []);
+
   // The request the page was opened with, plus any that arrives while it stays
   // open — the Quick Access panel can be pulled up over this page, so picking a
   // game there has to reach a component that is already mounted.
@@ -93,22 +105,34 @@ export function ManagerPage() {
     return subscribeManagerTarget(openTarget);
   }, [openTarget]);
 
-  useEffect(() => {
-    void (async () => {
-      try {
-        const value = await getStatus();
-        setStatus(value);
-        if (value.archive_present && !value.extracted && value.extractor) {
-          setPreparing(true);
-          await preparePayload(false);
-          setStatus(await getStatus());
-          setPreparing(false);
+  const loadAndPreparePayload = useCallback(async () => {
+    setPayloadError(null);
+    let unpacking = false;
+    try {
+      const value = await getStatus();
+      setStatus(value);
+      if (value.archive_present && !value.extracted && value.extractor) {
+        unpacking = true;
+        setPreparing(true);
+        const result = await preparePayload(false);
+        if (!result?.ok) {
+          setPayloadError(
+            result?.error ?? "Could not unpack the bundled OptiScaler archive.",
+          );
+          return;
         }
-      } catch {
-        /* surfaced by the banner below */
+        setStatus(await getStatus());
       }
-    })();
+    } catch (err) {
+      setPayloadError(String(err));
+    } finally {
+      if (unpacking) setPreparing(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void loadAndPreparePayload();
+  }, [loadAndPreparePayload]);
 
   const blocked =
     status && (!status.archive_present || (!status.extracted && !status.extractor));
@@ -153,6 +177,21 @@ export function ManagerPage() {
         </PanelSection>
       ) : null}
 
+      {payloadError && !preparing ? (
+        <PanelSection title="OptiScaler payload">
+          <PanelSectionRow>
+            <Notice tone="error" title="Could not unpack OptiScaler">
+              {payloadError}
+            </Notice>
+          </PanelSectionRow>
+          <PanelSectionRow>
+            <ButtonItem layout="below" disabled={preparing} onClick={() => void loadAndPreparePayload()}>
+              Retry
+            </ButtonItem>
+          </PanelSectionRow>
+        </PanelSection>
+      ) : null}
+
       {resolving ? (
         <PanelSection>
           <PanelSectionRow>
@@ -179,42 +218,27 @@ export function ManagerPage() {
           appid={selection.appid}
           status={status}
           runningGame={runningGame}
-          onBack={() => setSelection(null)}
+          onBack={handleBack}
         />
       ) : (
         <Tabs
           activeTab={tab}
-          onShowTab={setTab}
+          onShowTab={handleShowTab}
           tabs={[
-            {
-              id: "now",
-              title: "Now Playing",
-              content: (
-                <NowPlaying
-                  key={runningGame?.appid ?? "none"}
-                  runningGame={runningGame}
-                  onOpenGame={(game: Game) =>
-                    setSelection({ path: game.path, name: game.name, appid: game.appid })
-                  }
-                  onBrowse={() => setTab("games")}
-                />
-              ),
-            },
             {
               id: "games",
               title: "Games",
               content: (
                 <GamesList
-                  onOpenGame={(game: Game) =>
-                    setSelection({ path: game.path, name: game.name, appid: game.appid })
-                  }
+                  runningGame={runningGame}
+                  onOpenGame={openGame}
                 />
               ),
             },
             { id: "libraries", title: "Libraries", content: <LibraryBrowser /> },
             // Plugin-wide, so it belongs here rather than in the Quick Access
             // panel: nothing on it is about the game currently running.
-            { id: "settings", title: "Settings", content: <SettingsTab status={status} /> },
+            { id: "settings", title: "Plugin Settings", content: <SettingsTab status={status} /> },
           ]}
         />
       )}

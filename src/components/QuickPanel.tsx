@@ -1,6 +1,7 @@
 import { ButtonItem, PanelSection, PanelSectionRow } from "@decky/ui";
 import { toaster } from "@decky/api";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { hasPbzIdentity, pbzTargetMismatch } from "../gameTarget";
 import { resolveGame } from "../shortcuts";
 import { useAutoPlan } from "../hooks/useAutoPlan";
 import { useConfig } from "../hooks/useConfig";
@@ -146,6 +147,14 @@ function NowPlayingTab({
   // Read-only over a running game: the mode is chosen on the full page, where
   // the plan it comes from can actually be read.
   const { plan, auto } = useAutoPlan(detail?.path ?? null, detail?.name ?? null, installed);
+  const requiredTargetMismatch = Boolean(
+    detail &&
+      pbzTargetMismatch(
+        detail,
+        Boolean(plan?.required_target) || hasPbzIdentity(detail),
+        targetDir ?? detail.target,
+      ),
+  );
 
   if (!runningGame) {
     return (
@@ -207,21 +216,43 @@ function NowPlayingTab({
 
       {installed && detail ? (
         <>
-          {/* A write the backend would not take reaches neither the file nor
-              the running game, and this is the surface those changes are made
-              from, so it has to say so rather than leave the control looking
-              as if it worked. */}
           {config.error ? (
             <PanelSection>
               <PanelSectionRow>
-                <Notice tone="error" title="Could not save settings">{config.error}</Notice>
+                <Notice
+                  tone="error"
+                  title={
+                    config.errorKind === "read"
+                      ? "Could not load settings"
+                      : "Could not save settings"
+                  }
+                >
+                  {config.error}
+                </Notice>
+              </PanelSectionRow>
+              <PanelSectionRow>
+                <ButtonItem
+                  layout="below"
+                  disabled={config.loading}
+                  onClick={() => void config.reload()}
+                >
+                  Reload settings
+                </ButtonItem>
               </PanelSectionRow>
             </PanelSection>
           ) : null}
 
           <LiveOutcome result={config.live} status={live} saving={config.saving} />
 
-          {!runtimeCurrent ? (
+          {requiredTargetMismatch ? (
+            <PanelSection>
+              <PanelSectionRow>
+                <Notice tone="warn" title="Wrong install folder">
+                  Open All settings &amp; logs to move OptiScaler to the main PBZ.exe folder.
+                </Notice>
+              </PanelSectionRow>
+            </PanelSection>
+          ) : !config.loading && !config.error && !runtimeCurrent ? (
             <PanelSection>
               <PanelSectionRow>
                 <Notice tone="warn" title="Settings are read-only">
@@ -237,13 +268,19 @@ function NowPlayingTab({
             <BasicPanel
               values={config.values}
               disabled={
-                config.loading || config.saving || !runtimeCurrent
+                config.loading ||
+                config.saving ||
+                !runtimeCurrent ||
+                requiredTargetMismatch
               }
+              running
               gpu={detail.gpu}
               live={live}
               ffx={detail.install.fsr4?.ffx}
               targetDir={detail.install.path}
               liveResult={config.live}
+              persistedSnapshot={config.persistedSnapshot}
+              getPersistedSnapshot={config.getPersistedSnapshot}
               onLiveResult={config.recordLiveAction}
               onFlush={config.flush}
               plan={plan}
@@ -252,6 +289,7 @@ function NowPlayingTab({
               onLiveChanged={() => void refreshLive()}
               fsr4Build={config.fsr4Build}
               onEnableFsr4={config.enableFsr4}
+              onRestoreOfficialFsr4={config.restoreOfficialFsr4}
               onApply={config.setOptions}
             />
           )}
@@ -287,7 +325,7 @@ function NowPlayingTab({
                   onOpenManager(detail.path, detail.name, String(runningGame.appid))
                 }
               >
-                All settings & logs
+                All settings &amp; logs
               </ButtonItem>
             </PanelSectionRow>
           </PanelSection>
@@ -302,16 +340,16 @@ function InstallPill({
   filename,
   resolving,
 }: Readonly<{ filename?: string | null; resolving: boolean }>) {
-  if (filename) return <Pill color="#2f6b3f">{filename}</Pill>;
+  if (filename) return <Pill tone="success">{filename}</Pill>;
   return <Pill>{resolving ? "checking…" : "not installed"}</Pill>;
 }
 
 /** Whether the in-game plugin is answering, shown wherever the game is. */
 function LivePill({ live }: Readonly<{ live: LiveStatus | null }>) {
   const state = liveStatusMessage(live);
-  if (state.ready) return <Pill color="#2f6b3f">live · ready</Pill>;
-  if (state.code === "old") return <Pill color="#5a4a20">live · old module</Pill>;
-  if (state.code === "unknown") return <Pill color="#5a4a20">live · unknown</Pill>;
-  if (state.code === "not-installed") return <Pill color="#5a4a20">live control off</Pill>;
-  return <Pill color="#5a4a20">live · {state.code}</Pill>;
+  if (state.ready) return <Pill tone="success">live · ready</Pill>;
+  if (state.code === "old") return <Pill tone="warn">live · old module</Pill>;
+  if (state.code === "unknown") return <Pill tone="warn">live · unknown</Pill>;
+  if (state.code === "not-installed") return <Pill tone="warn">live control off</Pill>;
+  return <Pill tone="warn">live · {state.code}</Pill>;
 }

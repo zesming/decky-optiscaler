@@ -19,7 +19,8 @@ interface Props {
   values: ConfigValues;
   disabled?: boolean;
   onChange: (option: OptionMeta, value: string, context?: LiveContext | null) => void;
-  onResetSection: (section: string) => void;
+  onResetOptions?: (ids: string[]) => void;
+  onResetSection?: (section: string) => void;
   runtimeChoices?: Record<string, RuntimeEnumChoice[]>;
   runtimeGeneration?: string | null;
 }
@@ -31,6 +32,7 @@ export function ConfigTab({
   values,
   disabled,
   onChange,
+  onResetOptions,
   onResetSection,
   runtimeChoices,
   runtimeGeneration,
@@ -40,6 +42,21 @@ export function ConfigTab({
     .map((id) => optionById(id))
     .filter((option): option is OptionMeta => Boolean(option));
   const featuredSet = new Set(featured.map(optionId));
+  const featuredOverrides = countOverrides(values, featured);
+
+  const resetOptionList = (options: OptionMeta[], fallbackSection?: string) => {
+    if (onResetOptions) {
+      onResetOptions(options.map(optionId));
+      return;
+    }
+    if (fallbackSection) {
+      onResetSection?.(fallbackSection);
+      return;
+    }
+    for (const section of new Set(options.map((option) => option.section))) {
+      onResetSection?.(section);
+    }
+  };
 
   return (
     <>
@@ -63,6 +80,17 @@ export function ConfigTab({
               />
             </PanelSectionRow>
           ))}
+          {featuredOverrides > 0 ? (
+            <PanelSectionRow>
+              <ButtonItem
+                layout="below"
+                disabled={disabled}
+                onClick={() => resetOptionList(featured)}
+              >
+                Reset main settings to auto
+              </ButtonItem>
+            </PanelSectionRow>
+          ) : null}
         </PanelSection>
       ) : null}
 
@@ -74,7 +102,7 @@ export function ConfigTab({
           disabled={disabled}
           skip={featuredSet}
           onChange={onChange}
-          onResetSection={onResetSection}
+          onResetOptions={(options) => resetOptionList(options, section)}
           runtimeChoices={runtimeChoices}
           runtimeGeneration={runtimeGeneration}
           startOpen={featured.length === 0 && sections.length === 1}
@@ -90,7 +118,7 @@ function CollapsibleSection({
   disabled,
   skip,
   onChange,
-  onResetSection,
+  onResetOptions,
   runtimeChoices,
   runtimeGeneration,
   startOpen,
@@ -100,7 +128,7 @@ function CollapsibleSection({
   disabled?: boolean;
   skip: Set<string>;
   onChange: (option: OptionMeta, value: string, context?: LiveContext | null) => void;
-  onResetSection: (section: string) => void;
+  onResetOptions: (options: OptionMeta[]) => void;
   runtimeChoices?: Record<string, RuntimeEnumChoice[]>;
   runtimeGeneration?: string | null;
   startOpen?: boolean;
@@ -111,7 +139,8 @@ function CollapsibleSection({
 
   if (options.length === 0) return null;
 
-  const overrides = countOverrides(values, all);
+  // Count and reset only the options visible in this section (excluding Main Settings).
+  const overrides = countOverrides(values, options);
   const summary = `${options.length} option${options.length === 1 ? "" : "s"}${
     overrides > 0 ? ` · ${overrides} changed` : ""
   }`;
@@ -142,7 +171,7 @@ function CollapsibleSection({
               <ButtonItem
                 layout="below"
                 disabled={disabled}
-                onClick={() => onResetSection(section)}
+                onClick={() => onResetOptions(options)}
               >
                 Reset this section to auto
               </ButtonItem>
